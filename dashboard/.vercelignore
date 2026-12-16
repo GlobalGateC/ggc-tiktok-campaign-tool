@@ -1,0 +1,7 @@
+.env
+.env.*
+.impeccable
+tests
+.next
+node_modules
+*.tsbuildinfo

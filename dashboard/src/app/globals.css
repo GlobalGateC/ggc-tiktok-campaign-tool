@@ -1,0 +1,87 @@
+@import "tailwindcss";
+
+/* Design tokens: the customs-desk palette. See BLUEPRINT.md for the reasoning. */
+@theme inline {
+  --color-fog: #edf0f3;
+  --color-sheet: #fafbfc;
+  --color-ink: #13233a;
+  --color-steel: #5c6b80;
+  --color-rule: #c9d1dc;
+  --color-stamp: #17715a;
+  --color-hold: #8a5410;
+  --color-reject: #a3333d;
+
+  --font-display: var(--font-bricolage), ui-sans-serif, system-ui, sans-serif;
+  --font-sans: var(--font-public), ui-sans-serif, system-ui, sans-serif;
+}
+
+html {
+  background: var(--color-fog);
+  color: var(--color-ink);
+  font-family: var(--font-sans);
+  -webkit-font-smoothing: antialiased;
+}
+
+body {
+  min-height: 100vh;
+  font-size: 1rem;
+  line-height: 1.55;
+}
+
+h1,
+h2,
+h3 {
+  font-family: var(--font-display);
+  letter-spacing: -0.015em;
+  line-height: 1.1;
+}
+
+:focus-visible {
+  outline: 2px solid var(--color-ink);
+  outline-offset: 2px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}
+
+/* The approval stamp: the one animated moment in the tool. It lands on the video when you approve it. */
+@keyframes stamp-land {
+  0% {
+    opacity: 0;
+    transform: rotate(-14deg) scale(1.9);
+  }
+  55% {
+    opacity: 1;
+    transform: rotate(-8deg) scale(0.94);
+  }
+  75% {
+    transform: rotate(-8deg) scale(1.03);
+  }
+  100% {
+    opacity: 1;
+    transform: rotate(-8deg) scale(1);
+  }
+}
+
+.stamp {
+  border: 3px solid var(--color-stamp);
+  border-radius: 4px;
+  color: var(--color-stamp);
+  font-family: var(--font-display);
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  padding: 0.15rem 0.6rem;
+  transform: rotate(-8deg);
+  background: rgb(250 251 252 / 0.82);
+}
+
+.stamp-land {
+  animation: stamp-land 520ms cubic-bezier(0.2, 0.9, 0.3, 1) both;
+}

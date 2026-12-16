@@ -1,0 +1,19 @@
+.DS_Store
+
+# Secrets: never commit real keys
+.env
+.env.*
+!.env.example
+
+# Node / Next.js build output
+node_modules/
+.next/
+next-env.d.ts
+*.tsbuildinfo
+
+# temp/ is disposable: ignore its contents, keep the folder structure
+temp/outputs/*
+temp/resources/*
+!temp/outputs/.gitkeep
+!temp/resources/.gitkeep
+.playwright-mcp/

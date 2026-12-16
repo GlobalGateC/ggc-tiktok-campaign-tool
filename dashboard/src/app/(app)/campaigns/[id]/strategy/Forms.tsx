@@ -1,0 +1,56 @@
+'use client'
+
+import { useActionState, useTransition, useState } from 'react'
+import { generateStrategyAction, pickTopicsAction, type SplitState } from '../actions'
+import { errorText, okText, primaryButton, quietButton } from '@/app/ui'
+
+export function GenerateButton({ campaignId, label }: { campaignId: string; label: string }) {
+  const [pending, start] = useTransition()
+  const [state, setState] = useState<SplitState>()
+  return (
+    <div className="space-y-3">
+      <button
+        type="button"
+        disabled={pending}
+        className={label.startsWith('Suggest') ? primaryButton : quietButton}
+        onClick={() => start(async () => setState(await generateStrategyAction(campaignId)))}
+      >
+        {pending ? 'Thinking up topics…' : label}
+      </button>
+      {state?.error && <p role="alert" className={errorText}>{state.error}</p>}
+    </div>
+  )
+}
+
+export type TopicRow = { id: string; title: string; angle: string; whyNow: string }
+
+export function PickForm({ campaignId, topics, videosPerTopic }: { campaignId: string; topics: TopicRow[]; videosPerTopic: number }) {
+  const [state, action, pending] = useActionState<SplitState, FormData>(pickTopicsAction.bind(null, campaignId), undefined)
+  const [count, setCount] = useState(0)
+  return (
+    <form action={action} onChange={(e) => setCount(new FormData(e.currentTarget).getAll('topicId').length)}>
+      <ul className="border-t-2 border-ink">
+        {topics.map((t) => (
+          <li key={t.id} className="border-b border-rule">
+            <label className="flex cursor-pointer gap-4 py-5">
+              <input type="checkbox" name="topicId" value={t.id} className="mt-1.5 size-5 shrink-0 accent-ink" />
+              <span>
+                <span className="block font-display text-xl font-bold">{t.title}</span>
+                <span className="mt-1 block max-w-prose">{t.angle}</span>
+                <span className="mt-1 block max-w-prose text-steel">Why now: {t.whyNow}</span>
+              </span>
+            </label>
+          </li>
+        ))}
+      </ul>
+      <div className="mt-8 space-y-4">
+        {state?.error && <p role="alert" className={errorText}>{state.error}</p>}
+        {state?.ok && <p role="status" className={okText}>{state.ok}</p>}
+        <button disabled={pending || count === 0} className={primaryButton}>
+          {pending ? 'Starting…' : count === 0 ? 'Make videos' : `Make ${count * videosPerTopic} video${count * videosPerTopic === 1 ? '' : 's'}`}
+        </button>
+        <p className="text-sm text-steel">Each video takes a few minutes and costs real money (about $2 to $5 per topic). You review every video before anything is posted.</p>
+      </div>
+    </form>
+  )
+}
