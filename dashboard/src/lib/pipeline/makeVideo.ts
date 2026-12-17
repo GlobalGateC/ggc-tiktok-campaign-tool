@@ -4,6 +4,7 @@ import type { ImageData } from '../ai/nanoBanana'
 import { buildClipPrompt, buildPicturePrompt } from './style'
 import type { Language, StrategyInput, Topic, VideoScript } from '../ai/types'
 import { checkSpend } from '../jobs/budget'
+import { brandFiles } from '../media/brand'
 import { joinClips } from '../media/join'
 import { buildSrt } from '../media/srt'
 import type { Providers } from './providers'
@@ -157,7 +158,7 @@ export async function runPipeline(
         buildSrt(scenes.map((s, i) => ({ narration: s.narration, startSec: i * durationSec, endSec: (i + 1) * durationSec }))),
       )
       const outFile = path.join(opts.outDir, `video-${language}.mp4`)
-      const joined = await joinClips({ clipFiles, srtFile: srt, narration, outFile, fontsDir: opts.fontsDir })
+      const joined = await joinClips({ clipFiles, srtFile: srt, narration, outFile, fontsDir: opts.fontsDir, ...brandFiles() })
       files.push(outFile)
       subtitlesBurned[language] = joined.subtitlesBurned
       log(`video-${language}.mp4 ready (subtitles ${joined.subtitlesBurned ? 'burned in' : 'separate file only'}, voice-over ${joined.audioMixed ? 'mixed in' : 'NOT added'})`)

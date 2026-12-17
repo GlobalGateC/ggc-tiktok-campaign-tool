@@ -6,7 +6,7 @@
 
 /** For the still picture of each scene: what the image looks like. */
 export const VISUAL_STYLE =
-  'Ultra-realistic cinematic commercial, premium corporate technology aesthetic, sophisticated industrial environments, natural physical lighting, realistic materials, subtle reflections, controlled camera movements, anamorphic depth, cinematic contrast, refined blue and neutral color palette.'
+  'Ultra-realistic cinematic commercial with a modern, fresh, contemporary look: bright airy offices and co-working spaces, glass and light wood, clean minimal interiors, modern city streets and skylines, current architecture, daylight and soft natural light, realistic materials, subtle reflections, shallow depth of field, clean cinematic contrast, refined blue and warm neutral color palette. Never a dark, gritty or heavy-industry look.'
 
 /** For the clip: how the camera moves and how real it feels. */
 export const CAMERA_AND_REALISM =
@@ -30,7 +30,7 @@ const CAMERA_MOVES = [
 export const cameraMove = (sceneIndex: number) => CAMERA_MOVES[sceneIndex % CAMERA_MOVES.length]
 
 /** What the clips should sound like: only the place and a quiet music bed. The voice-over is added separately. */
-export const AUDIO_DIRECTION = 'Soft ambient sound of the place and subtle, low background music only. No speech, no voices, no dialogue.'
+export const AUDIO_DIRECTION = 'Upbeat, energetic, modern instrumental background music with a steady driving beat, plus light ambient sound of the place. No speech, no voices, no dialogue.'
 
 /** The scene text ends in exactly one full stop, whether or not the writer added one. */
 const sentence = (text: string) => `${text.trim().replace(/[.!?\s]+$/, '')}.`

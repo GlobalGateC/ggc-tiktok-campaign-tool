@@ -76,7 +76,7 @@ describe('runPipeline', () => {
       expect(prompt).toMatch(/cinematic/i)
       expect(prompt).toMatch(/photograph/i)
       expect(prompt).toMatch(/full.frame/i)
-      expect(prompt).toMatch(/anamorphic depth/i)
+      expect(prompt).toMatch(/modern, fresh, contemporary/i)
       expect(prompt).toMatch(/no robots/i)
       expect(prompt).toMatch(/no unreadable text/i)
     }
@@ -150,7 +150,7 @@ describe('runPipeline', () => {
     for (const params of sent) {
       expect(params.generateAudio).toBe(true)
       expect(params.prompt).toMatch(/no speech/i)
-      expect(params.prompt).toMatch(/low background music/i)
+      expect(params.prompt).toMatch(/energetic.*music/i)
     }
   }, 120_000)
 

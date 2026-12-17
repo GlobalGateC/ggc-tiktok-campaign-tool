@@ -158,7 +158,7 @@ describe('advanceOneJob', () => {
     await drain(w)
     expect(images).toHaveLength(N)
     for (const prompt of images) {
-      expect(prompt).toMatch(/anamorphic depth/i)
+      expect(prompt).toMatch(/modern, fresh, contemporary/i)
       expect(prompt).toMatch(/natural faces and hands/i)
       expect(prompt).toMatch(/no robots/i)
     }

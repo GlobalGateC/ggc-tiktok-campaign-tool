@@ -68,6 +68,8 @@ export function buildScriptPrompt(
       CALL_TO_ACTION[input.objective],
       'The call to action counts inside the scene length, so keep that last narration short and spoken.',
       'narration: what is said in the scene (about 12 words). visual: what the viewer sees, described in English for an image generator.',
+      `Balance the pictures: exactly ${SCENE_COUNT / 2} scenes show people (a professional, a team, a client) and exactly ${SCENE_COUNT / 2} scenes show no people at all (a modern place, a city view, a container port or cargo, a document or laptop on a desk, a detail of an object). Alternate them, and start with whichever fits the hook best.`,
+      'The look is modern and fresh: bright contemporary offices and co-working spaces, clean architecture, modern city streets, daylight. Avoid dark, gritty, old or heavy-industrial settings such as factories and rusty warehouses. Cargo and ports are fine when they look clean, current and well lit.',
       'Every visual is a realistic, cinematic photograph of a real place or real people, shot on a professional cinema camera with natural light. Never an illustration, drawing, cartoon, flat or vector graphic, and never a white background or blank space: the scene fills the whole frame. Brand colors may appear only as small details inside the scene. No text, logos or numbers in the picture.',
     ].join('\n'),
   }

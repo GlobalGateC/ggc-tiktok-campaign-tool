@@ -96,6 +96,13 @@ describe('generateScript', () => {
 })
 
 describe('buildScriptPrompt', () => {
+  test('asks for half the scenes with people, half without, and a modern look rather than an industrial one', () => {
+    const { user } = buildScriptPrompt(topic, 'en', input)
+    expect(user).toMatch(/exactly 3 scenes show people/i)
+    expect(user).toMatch(/exactly 3 scenes show no people/i)
+    expect(user).toMatch(/modern and fresh/i)
+    expect(user).toMatch(/avoid dark, gritty/i)
+  })
 
   test('the visual instruction asks for realistic cinematic scenes and rules out illustrations and blank backgrounds', () => {
     const { user } = buildScriptPrompt(topic, 'en', input)

@@ -10,7 +10,7 @@ const nextConfig: NextConfig = {
   devIndicators: false,
   // The video step needs the ffmpeg program and the subtitle font; make sure Vercel ships them with the route.
   outputFileTracingIncludes: {
-    '/api/cron/advance-jobs': ['./node_modules/ffmpeg-static/**/*', './assets/fonts/**/*'],
+    '/api/cron/advance-jobs': ['./node_modules/ffmpeg-static/**/*', './assets/**/*'],
   },
 }
 

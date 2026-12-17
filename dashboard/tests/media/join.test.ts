@@ -123,3 +123,40 @@ describe('joinClips with a voice-over', () => {
     expect(existsSync(out)).toBe(true)
   }, 90_000)
 })
+
+describe('joinClips with the banner and the end card', () => {
+  const banner = path.resolve(__dirname, '../../assets/banner.png')
+  const endCard = path.join(DIR, 'endtag.png')
+  const clipWithSound = (n: number) => path.join(DIR, `clip-sound-${n}.mp4`)
+  const narration = () => [1, 2, 3].map((n) => ({ file: path.join(DIR, `voice-${n}.wav`), startSec: (n - 1) * 2, windowSec: 2 }))
+
+  beforeAll(() => {
+    // A 1080 x 1920 red card, the size the team is asked to make.
+    execFileSync(FF, ['-hide_banner', '-loglevel', 'error', '-y', '-f', 'lavfi', '-i', 'color=c=red:s=1080x1920', '-frames:v', '1', endCard])
+  })
+
+  test('the banner changes the bottom of the picture and keeps the length', async () => {
+    const plain = path.join(DIR, 'nobanner.mp4')
+    const withBanner = path.join(DIR, 'banner.mp4')
+    await joinClips({ clipFiles: [clip(1), clip(2), clip(3)], outFile: plain })
+    await joinClips({ clipFiles: [clip(1), clip(2), clip(3)], bannerFile: banner, outFile: withBanner })
+    expect(frameHash(withBanner, 1)).not.toBe(frameHash(plain, 1))
+    expect(Math.abs(durationOf(withBanner) - durationOf(plain))).toBeLessThan(0.2)
+  }, 90_000)
+
+  test('the end card is added after the last clip, with sound, banner and subtitles', async () => {
+    const out = path.join(DIR, 'endcard.mp4')
+    const r = await joinClips({
+      clipFiles: [1, 2, 3].map(clipWithSound), narration: narration(), srtFile: path.join(DIR, 'subs.srt'),
+      bannerFile: banner, endCardFile: endCard, endCardSec: 3, outFile: out,
+    })
+    expect(r).toEqual({ subtitlesBurned: true, audioMixed: true })
+    expect(durationOf(out)).toBeGreaterThan(8.8)
+    expect(durationOf(out)).toBeLessThan(9.3)
+    // The last second is the card alone: no banner strip over it, so a frame there is the plain card colour.
+    const raw = execFileSync(FF, ['-hide_banner', '-loglevel', 'error', '-ss', '8.5', '-i', out, '-frames:v', '1', '-vf', 'crop=2:2:360:1250', '-f', 'rawvideo', '-pix_fmt', 'rgb24', '-'])
+    expect(raw[0]).toBeGreaterThan(200) // red
+    expect(raw[1]).toBeLessThan(60)
+    expect(raw[2]).toBeLessThan(60)
+  }, 120_000)
+})
