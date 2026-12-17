@@ -2,8 +2,6 @@
 
 A private dashboard for Global Gate Consulting. The team sets up a campaign, the AI suggests topics and makes short videos in English and Spanish, the team reviews and approves them, and downloads the approved videos to post on TikTok by hand.
 
-Built by ASTRA-11.
-
 ## What is where
 
 | Folder | What it holds |
