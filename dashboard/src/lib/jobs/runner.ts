@@ -7,12 +7,13 @@ import { ClipError } from '../ai/higgsfield'
 import type { JoinArgs } from '../media/join'
 import { buildSrt } from '../media/srt'
 import { buildClipPrompt, buildPicturePrompt } from '../pipeline/style'
+import { SCENE_COUNT, SCENE_SECONDS } from '../pipeline/length'
 import type { Providers } from '../pipeline/providers'
 import { checkSpend } from './budget'
 import { nextJobState, type JobStep } from './state'
 
-const CLIP_SECONDS = 5
-const MAX_SCENES = 3
+const CLIP_SECONDS = SCENE_SECONDS
+const MAX_SCENES = SCENE_COUNT
 const SIGNED_URL_SECONDS = 3600
 
 export type ClipEntry = {
@@ -30,6 +31,10 @@ export type ClipEntry = {
 export type JobState = {
   scripts?: Partial<Record<Language, VideoScript>>
   pictures?: { path: string; mime: string }[]
+  /** Earlier versions of each picture, newest last, so the client can go back. */
+  pictureHistory?: { path: string; mime: string }[][]
+  /** Which pictures the client approved. All must be true before the clips start. */
+  pictureApproved?: boolean[]
   clips?: ClipEntry[]
 }
 
@@ -43,7 +48,7 @@ export type JobContext = {
   /** Everything spent so far on the campaign, including this job. */
   campaignSpentUsd: number
 }
-export type JobPatch = { step?: JobStep; status: 'queued' | 'running' | 'done' | 'failed'; attempts?: number; state?: JobState; spent_usd?: number; error?: string | null }
+export type JobPatch = { step?: JobStep; status: 'queued' | 'running' | 'review' | 'done' | 'failed'; attempts?: number; state?: JobState; spent_usd?: number; error?: string | null }
 export type VideoPatch = {
   status: 'waiting' | 'failed'
   script?: VideoScript
@@ -133,7 +138,9 @@ export async function advanceOneJob(deps: RunnerDeps): Promise<RunResult> {
       return 'waiting'
     }
     const next = nextJobState({ step, status: 'running', attempts: job.attempts }, 'succeed')
-    await deps.saveJob(job.id, { step: next.step, status: next.status, attempts: next.attempts, state, spent_usd: spent, error: null })
+    // After the pictures the job waits for the client to look at them; the queue ignores it until she approves.
+    const status = step === 'picture' ? 'review' : next.status
+    await deps.saveJob(job.id, { step: next.step, status, attempts: next.attempts, state, spent_usd: spent, error: null })
     return 'advanced'
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error)
@@ -152,8 +159,10 @@ export async function advanceOneJob(deps: RunnerDeps): Promise<RunResult> {
 
 async function pictureStep(deps: RunnerDeps, job: JobRow, ctx: JobContext, guard: (usd: number) => void, charge: (usd: number) => void): Promise<JobState> {
   const { providers } = deps
-  const scripts: Partial<Record<Language, VideoScript>> = {}
-  for (const language of ctx.languages) scripts[language] = await providers.script(ctx.topic, language, ctx.input)
+  // Scripts the client approved are used exactly as they are. Only a job without them (the command line, older jobs) writes its own.
+  const approved = job.state.scripts
+  const scripts: Partial<Record<Language, VideoScript>> = ctx.languages.every((l) => approved?.[l]) ? { ...approved } : {}
+  if (Object.keys(scripts).length === 0) for (const language of ctx.languages) scripts[language] = await providers.script(ctx.topic, language, ctx.input)
   const visuals = (scripts.en ?? scripts[ctx.languages[0]]!).scenes.map((s) => s.visual).slice(0, MAX_SCENES)
 
   const pictures: { path: string; mime: string }[] = []

@@ -10,13 +10,13 @@ const run = (args: string[]) => new Uint8Array(execFileSync(FF, ['-hide_banner',
 const SCRIPTS: Record<Language, Pick<VideoScript, 'hook' | 'caption' | 'hashtags'> & { narrations: string[] }> = {
   en: {
     hook: 'The rules just changed',
-    narrations: ['New tariff rules start on Friday.', 'Check your shipments and your costs this week.', 'Talk to an expert before Friday.'],
+    narrations: ['New tariff rules start on Friday.', 'Many importers are not ready yet.', 'Check your shipments and your costs this week.', 'Look at which products are affected.', 'Plan your orders before the date.', 'Talk to an expert before Friday.'],
     caption: 'New tariff rules start Friday. Talk to an expert about your case. This video is informational, not legal advice.',
     hashtags: ['#tariffs', '#importing'],
   },
   es: {
     hook: 'Las reglas acaban de cambiar',
-    narrations: ['Las nuevas reglas de aranceles empiezan el viernes.', '¿Qué cambió? Revisa tus envíos y tus costos esta semana.', 'Habla con un experto antes del viernes, señor Núñez.'],
+    narrations: ['Las nuevas reglas de aranceles empiezan el viernes.', 'Muchos importadores aún no están listos.', '¿Qué cambió? Revisa tus envíos y tus costos esta semana.', 'Mira qué productos se ven afectados.', 'Planea tus pedidos antes de la fecha.', 'Habla con un experto antes del viernes, señor Núñez.'],
     caption: 'Las nuevas reglas de aranceles empiezan el viernes. Habla con un experto sobre tu caso. Este video es informativo.',
     hashtags: ['#aranceles', '#importaciones'],
   },

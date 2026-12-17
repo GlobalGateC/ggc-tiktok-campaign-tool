@@ -1,6 +1,7 @@
 import { describe, expect, test } from 'vitest'
 import { generateScript, generateStrategy, ScriptParseError, type ClaudeClient } from '@/lib/ai/claude'
 import { buildScriptPrompt } from '@/lib/ai/prompts'
+import { SCENE_COUNT } from '@/lib/pipeline/length'
 import type { StrategyInput, Topic } from '@/lib/ai/types'
 
 const input: StrategyInput = {
@@ -74,20 +75,20 @@ describe('generateStrategy', () => {
 })
 
 describe('generateScript', () => {
-  test('returns a script with exactly 3 scenes and the requested language', async () => {
-    const result = await generateScript(topic, 'es', input, { client: fakeClient(JSON.stringify(script(3))) })
+  test('returns a script with exactly the right number of scenes and the requested language', async () => {
+    const result = await generateScript(topic, 'es', input, { client: fakeClient(JSON.stringify(script(SCENE_COUNT))) })
     expect(result.language).toBe('es')
-    expect(result.scenes).toHaveLength(3)
+    expect(result.scenes).toHaveLength(SCENE_COUNT)
     expect(result.hashtags).toEqual(['#tariffs', '#import'])
   })
 
-  test('2 scenes or 4 scenes throws ScriptParseError', async () => {
-    await expect(generateScript(topic, 'en', input, { client: fakeClient(JSON.stringify(script(2))) })).rejects.toBeInstanceOf(ScriptParseError)
-    await expect(generateScript(topic, 'en', input, { client: fakeClient(JSON.stringify(script(4))) })).rejects.toBeInstanceOf(ScriptParseError)
+  test('too few or too many scenes throws ScriptParseError', async () => {
+    await expect(generateScript(topic, 'en', input, { client: fakeClient(JSON.stringify(script(SCENE_COUNT - 1))) })).rejects.toBeInstanceOf(ScriptParseError)
+    await expect(generateScript(topic, 'en', input, { client: fakeClient(JSON.stringify(script(SCENE_COUNT + 1))) })).rejects.toBeInstanceOf(ScriptParseError)
   })
 
   test('keeps Spanish characters intact', async () => {
-    const s = script(3)
+    const s = script(SCENE_COUNT)
     s.caption = '¿Qué cambió con los aranceles, señor Núñez?'
     const result = await generateScript(topic, 'es', input, { client: fakeClient(JSON.stringify(s)) })
     expect(result.caption).toBe('¿Qué cambió con los aranceles, señor Núñez?')
@@ -112,10 +113,42 @@ describe('buildScriptPrompt', () => {
     expect(all).toContain('New US tariff rules')
   })
 
-  test('English prompt asks for English and exactly 3 scenes', () => {
+  test('English prompt asks for English and the exact number of scenes', () => {
     const { system, user } = buildScriptPrompt(topic, 'en', input)
     const all = `${system}\n${user}`
     expect(all).toContain('English')
-    expect(all).toMatch(/exactly 3 scenes/i)
+    expect(all).toMatch(new RegExp(`exactly ${SCENE_COUNT} scenes`, 'i'))
+    expect(all).toMatch(/call to action/i)
+  })
+})
+
+describe('call to action by campaign goal', () => {
+  const user = (objective: StrategyInput['objective'], language: 'en' | 'es' = 'en') =>
+    buildScriptPrompt(topic, language, { ...input, objective }).user
+
+  test('traffic: the last scene says the website address', () => {
+    const u = user('traffic')
+    expect(u).toMatch(/last scene/i)
+    expect(u).toContain('globalgateconsulting.com')
+  })
+
+  test('leads: the last scene points to the contact email', () => {
+    expect(user('leads')).toContain('consulting@globalgateconsulting.com')
+  })
+
+  test('consultations: the last scene invites a consultation and gives the website', () => {
+    const u = user('consultations')
+    expect(u).toMatch(/consultation/i)
+    expect(u).toContain('globalgateconsulting.com')
+  })
+
+  test('awareness: the last scene closes with the brand name only, no address', () => {
+    const u = user('awareness')
+    expect(u).toContain('Global Gate Consulting')
+    expect(u).not.toContain('globalgateconsulting.com')
+  })
+
+  test('the address is written as plain text so the voice and subtitles carry it', () => {
+    expect(user('traffic', 'es')).toMatch(/narration/i)
   })
 })

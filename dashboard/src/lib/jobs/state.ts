@@ -1,5 +1,6 @@
 export type JobStep = 'picture' | 'clips' | 'render'
-export type JobStatus = 'queued' | 'running' | 'done' | 'failed'
+/** `review`: the pictures are made and wait for the client to approve them. The queue ignores a job in review. */
+export type JobStatus = 'queued' | 'running' | 'review' | 'done' | 'failed'
 export type Job = { step: JobStep; status: JobStatus; attempts: number }
 export type JobEvent = 'start' | 'succeed' | 'fail'
 
@@ -10,7 +11,7 @@ const NEXT_STEP: Record<JobStep, JobStep | null> = { picture: 'clips', clips: 'r
 
 /** The whole life of one topic's job: picture, then clips, then render. Failed and done are final. */
 export function nextJobState(job: Job, event: JobEvent): Job {
-  if (job.status === 'failed' || job.status === 'done') return job
+  if (job.status === 'failed' || job.status === 'done' || job.status === 'review') return job
 
   switch (event) {
     case 'start':

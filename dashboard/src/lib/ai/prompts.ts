@@ -1,4 +1,5 @@
-import type { Language, StrategyInput, Topic } from './types'
+import { SCENE_COUNT, SCENE_SECONDS, VIDEO_SECONDS } from '../pipeline/length'
+import type { Language, Objective, StrategyInput, Topic } from './types'
 
 const LANGUAGE_NAME: Record<Language, string> = { en: 'English', es: 'Spanish' }
 
@@ -10,6 +11,18 @@ const RULES = [
   'Do not give legal advice. Say what is changing and suggest talking to an expert.',
   'Write for TikTok: short, clear, no jargon, spoken language.',
 ].join('\n')
+
+/** What the last scene must say, so the video does what the campaign goal asks. */
+const CALL_TO_ACTION: Record<Objective, string> = {
+  traffic:
+    'The goal is website visits. The last scene narration must end by telling the viewer to visit globalgateconsulting.com. Write the address exactly like that, as plain text.',
+  leads:
+    'The goal is leads. The last scene narration must end by telling the viewer to write to consulting@globalgateconsulting.com. Write the address exactly like that, as plain text.',
+  consultations:
+    'The goal is consultations. The last scene narration must end by inviting the viewer to book a consultation at globalgateconsulting.com. Write the address exactly like that, as plain text.',
+  awareness:
+    'The goal is awareness. The last scene narration must end by naming the company, Global Gate Consulting. Do not give any web address or email.',
+}
 
 function brief(input: StrategyInput): string {
   return [
@@ -49,8 +62,11 @@ export function buildScriptPrompt(
       `Angle: ${topic.angle}`,
       `Why now: ${topic.whyNow}`,
       '',
-      `Write a TikTok video script in ${name} with exactly 3 scenes of about 5 seconds each.`,
+      `Write a TikTok video script in ${name} with exactly ${SCENE_COUNT} scenes of about ${SCENE_SECONDS} seconds each, ${VIDEO_SECONDS} seconds in all.`,
+      `Tell one story: scene 1 is the hook that stops the scroll, the middle scenes explain the point one step at a time, and scene ${SCENE_COUNT} is the call to action. Each scene continues from the one before.`,
       'Reply as JSON: {"hook":"...","scenes":[{"narration":"...","visual":"..."}],"caption":"...","hashtags":["#..."]}',
+      CALL_TO_ACTION[input.objective],
+      'The call to action counts inside the scene length, so keep that last narration short and spoken.',
       'narration: what is said in the scene (about 12 words). visual: what the viewer sees, described in English for an image generator.',
       'Every visual is a realistic, cinematic photograph of a real place or real people, shot on a professional cinema camera with natural light. Never an illustration, drawing, cartoon, flat or vector graphic, and never a white background or blank space: the scene fills the whole frame. Brand colors may appear only as small details inside the scene. No text, logos or numbers in the picture.',
     ].join('\n'),

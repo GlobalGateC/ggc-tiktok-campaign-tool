@@ -2,7 +2,7 @@
  * Makes the videos for one topic, in each language, from the command line.
  * Thin wrapper: all the logic lives in dashboard/src/lib/pipeline/makeVideo.ts.
  *
- *   dashboard/node_modules/.bin/tsx tools/make-video.mts --topic "New US tariff rules" --langs en,es [--clips 3] [--max-usd 6] [--avatar path/to/avatar.jpg] [--dry]
+ *   dashboard/node_modules/.bin/tsx tools/make-video.mts --topic "New US tariff rules" --langs en,es [--clips 6] [--max-usd 12] [--avatar path/to/avatar.jpg] [--dry]
  *
  * --dry uses fake providers: nothing is paid and no key is needed.
  * Output goes to temp/outputs/<topic-slug>/ (pictures, clips, videos, subtitles, scripts.json, cost.json).
@@ -26,8 +26,8 @@ const { values } = parseArgs({
     angle: { type: 'string', default: 'What the audience needs to know this week' },
     'why-now': { type: 'string', default: 'It affects their business now' },
     langs: { type: 'string', default: 'en,es' },
-    clips: { type: 'string', default: '3' },
-    'max-usd': { type: 'string', default: '6' },
+    clips: { type: 'string', default: '6' },
+    'max-usd': { type: 'string', default: '12' },
     out: { type: 'string' },
     avatar: { type: 'string' },
     dry: { type: 'boolean', default: false },

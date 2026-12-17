@@ -57,3 +57,14 @@ describe('decide', () => {
     expect(['waiting', 'approved', 'rejected'].every((status) => canEditCaption({ status: status as VideoStatus }))).toBe(true)
   })
 })
+
+describe('a script that is still waiting for approval', () => {
+  const draft = { status: 'script' as VideoStatus }
+  test('cannot be downloaded, approved, rejected or have its caption edited as a finished video', async () => {
+    const { decide, canEditCaption } = await import('@/lib/videos/access')
+    expect(canDownload(draft, { role: 'admin' })).toBe(false)
+    expect(decide(draft, 'approve')).toBeNull()
+    expect(decide(draft, 'reject')).toBeNull()
+    expect(canEditCaption(draft)).toBe(false)
+  })
+})

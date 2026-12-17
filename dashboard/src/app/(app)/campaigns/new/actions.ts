@@ -49,5 +49,5 @@ export async function createCampaign(_: NewCampaignState | undefined, form: Form
     .select('id')
     .single()
   if (error || !data) return { error: 'Could not save the campaign. Try again.', values }
-  redirect(`/campaigns/${data.id}`)
+  redirect(`/campaigns/${data.id}/strategy`)
 }

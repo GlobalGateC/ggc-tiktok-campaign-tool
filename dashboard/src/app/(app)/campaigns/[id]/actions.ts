@@ -1,6 +1,7 @@
 'use server'
 
 import { revalidatePath } from 'next/cache'
+import { redirect } from 'next/navigation'
 import { requireUser } from '@/lib/supabase/server'
 import { adminClient } from '@/lib/supabase/admin'
 import { getServerEnv } from '@/lib/env'
@@ -8,6 +9,7 @@ import { generateStrategy } from '@/lib/ai/claude'
 import { stubTopics } from '@/lib/ai/stub'
 import type { Language, Objective } from '@/lib/ai/types'
 import { planPicks } from '@/lib/jobs/plan'
+import { campaignInput, writeScripts } from '@/lib/scripts/writeScripts'
 import { canManageTeam } from '@/lib/auth/team'
 
 export type SplitState = { error?: string; ok?: string } | undefined
@@ -66,33 +68,46 @@ export async function generateStrategyAction(campaignId: string): Promise<SplitS
   return { ok: 'New topics are ready.' }
 }
 
-/** Creates the work for the chosen topics: one job per topic, one video per topic per language. */
+/**
+ * Writes the scripts for the chosen topics and holds them for review. Nothing is made yet:
+ * the pictures, clips and voice start only when someone approves a script on the Scripts tab.
+ */
 export async function pickTopicsAction(campaignId: string, _: SplitState, form: FormData): Promise<SplitState> {
   await requireUser()
   const db = adminClient()
-  const { data: c } = await db.from('campaigns').select('languages').eq('id', campaignId).maybeSingle()
-  if (!c) return { error: 'Campaign not found.' }
-  const { data: topics } = await db.from('topics').select('id, picked').eq('campaign_id', campaignId)
+  const input = await campaignInput(campaignId)
+  if (!input) return { error: 'Campaign not found.' }
+  const { data: topics } = await db.from('topics').select('id, title, angle, why_now, picked').eq('campaign_id', campaignId)
 
   let plan
   try {
-    plan = planPicks(topics ?? [], form.getAll('topicId').map(String), c.languages as Language[])
+    plan = planPicks(topics ?? [], form.getAll('topicId').map(String), input.languages)
   } catch {
     return { error: 'Tick at least one topic.' }
   }
   if (plan.jobs.length === 0) return { error: 'Those topics were already picked.' }
 
-  const ids = plan.jobs.map((j) => j.topic_id)
-  const { error: jobError } = await db.from('jobs').insert(plan.jobs)
-  if (jobError) return { error: 'Could not start the videos. Try again.' }
-  const videos = await db.from('videos').insert(plan.videos.map((v) => ({ ...v, campaign_id: campaignId })))
-  if (videos.error) {
-    await db.from('jobs').delete().in('topic_id', ids)
-    return { error: 'Could not start the videos. Try again.' }
-  }
-  await db.from('topics').update({ picked: true }).in('id', ids)
+  const byId = new Map((topics ?? []).map((t) => [t.id, t]))
+  const results = await Promise.allSettled(
+    plan.jobs.map(async ({ topic_id }) => {
+      const t = byId.get(topic_id)!
+      return { topic_id, scripts: await writeScripts({ title: t.title, angle: t.angle, whyNow: t.why_now }, input) }
+    }),
+  )
+  const written = results.flatMap((r) => (r.status === 'fulfilled' ? [r.value] : []))
+  const failedTitles = plan.jobs.filter((_, i) => results[i].status === 'rejected').map((j) => byId.get(j.topic_id)!.title)
+  if (written.length === 0) return { error: 'The AI could not write the scripts just now. Try again in a minute.' }
+
+  const rows = written.flatMap(({ topic_id, scripts }) =>
+    scripts.map((s) => ({ campaign_id: campaignId, topic_id, language: s.language, status: 'script', script: s, caption: s.caption, hashtags: s.hashtags })),
+  )
+  const { error } = await db.from('videos').insert(rows)
+  if (error) return { error: 'Could not save the scripts. Try again.' }
+  await db.from('topics').update({ picked: true }).in('id', written.map((w) => w.topic_id))
   revalidatePath(`/campaigns/${campaignId}/strategy`)
-  return { ok: `${ids.length} topic${ids.length === 1 ? '' : 's'} sent to make. The videos appear in Review as they finish.` }
+  revalidatePath(`/campaigns/${campaignId}/scripts`)
+  if (failedTitles.length > 0) return { error: `Scripts were written for ${written.length} topic${written.length === 1 ? '' : 's'}, but not for: ${failedTitles.join(', ')}. Open the Scripts tab, then pick the others again.` }
+  redirect(`/campaigns/${campaignId}/scripts`)
 }
 
 /** Ends a campaign. Its video files are deleted after the retention period (see Settings). */

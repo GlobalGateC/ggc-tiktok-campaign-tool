@@ -1,8 +1,12 @@
+import Link from 'next/link'
 import { notFound } from 'next/navigation'
+
 import { requireUser } from '@/lib/supabase/server'
 import { adminClient } from '@/lib/supabase/admin'
 import { CampaignTabs } from '../CampaignTabs'
 import { GenerateButton, PickForm } from './Forms'
+
+export const maxDuration = 60
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 
@@ -11,7 +15,7 @@ export default async function StrategyPage({ params }: { params: Promise<{ id: s
   const { id } = await params
   if (!UUID.test(id)) notFound()
   const db = adminClient()
-  const { data: c } = await db.from('campaigns').select('name, languages').eq('id', id).maybeSingle()
+  const { data: c } = await db.from('campaigns').select('name').eq('id', id).maybeSingle()
   if (!c) notFound()
   const { data: topics } = await db.from('topics').select('id, title, angle, why_now, picked').eq('campaign_id', id).order('created_at')
   const open = (topics ?? []).filter((t) => !t.picked).map((t) => ({ id: t.id, title: t.title, angle: t.angle, whyNow: t.why_now }))
@@ -24,7 +28,10 @@ export default async function StrategyPage({ params }: { params: Promise<{ id: s
 
       {picked.length > 0 && (
         <section aria-labelledby="made" className="mt-10">
-          <h2 id="made" className="font-display text-2xl font-bold">Sent to make</h2>
+          <h2 id="made" className="font-display text-2xl font-bold">Scripts written</h2>
+          <p className="mt-2 text-steel">
+            Step 2: read and approve them on the <Link href={`/campaigns/${id}/scripts`} className="underline underline-offset-4">Scripts tab</Link>. Approved topics are made into videos you can follow on the Review tab.
+          </p>
           <ul className="mt-4 border-t-2 border-ink">
             {picked.map((t) => (
               <li key={t.id} className="border-b border-rule py-4">
@@ -47,8 +54,8 @@ export default async function StrategyPage({ params }: { params: Promise<{ id: s
           </div>
         ) : (
           <>
-            <p className="mb-6 mt-2 max-w-prose text-steel">Tick the topics you want as videos. A good rhythm is to post two or three a week, spread across the days.</p>
-            <PickForm campaignId={id} topics={open} videosPerTopic={(c.languages as string[]).length} />
+            <p className="mb-6 mt-2 max-w-prose text-steel">Step 1: tick the topics you want as videos. A good rhythm is to post two or three a week, spread across the days.</p>
+            <PickForm campaignId={id} topics={open} />
             <div className="mt-10"><GenerateButton campaignId={id} label="Replace these with new ideas" /></div>
           </>
         )}

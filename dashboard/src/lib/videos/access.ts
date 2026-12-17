@@ -1,4 +1,4 @@
-export type VideoStatus = 'working' | 'waiting' | 'approved' | 'rejected' | 'failed'
+export type VideoStatus = 'script' | 'working' | 'waiting' | 'approved' | 'rejected' | 'failed'
 export type Role = 'admin' | 'approver'
 
 const ROLES: readonly string[] = ['admin', 'approver']
@@ -18,7 +18,7 @@ export function afterEdit(video: { status: VideoStatus }): VideoStatus {
 
 /** The new status after an approve or reject click, or null when that click is not allowed for this video. */
 export function decide(video: { status: VideoStatus }, action: 'approve' | 'reject'): VideoStatus | null {
-  if (video.status === 'working' || video.status === 'failed') return null
+  if (video.status === 'script' || video.status === 'working' || video.status === 'failed') return null
   if (action === 'approve') return video.status === 'approved' ? null : 'approved'
   return video.status === 'rejected' ? null : 'rejected'
 }

@@ -1,3 +1,4 @@
+import { SCENE_COUNT } from '../pipeline/length'
 import Anthropic from '@anthropic-ai/sdk'
 import { z } from 'zod'
 import { getServerEnv } from '../env'
@@ -29,7 +30,7 @@ const topicSchema = z.object({ title: z.string().min(1), angle: z.string().min(1
 const strategySchema = z.object({ topics: z.array(topicSchema).min(8).max(12) })
 const scriptSchema = z.object({
   hook: z.string().min(1),
-  scenes: z.array(z.object({ narration: z.string().min(1), visual: z.string().min(1) })).length(3),
+  scenes: z.array(z.object({ narration: z.string().min(1), visual: z.string().min(1) })).length(SCENE_COUNT),
   caption: z.string().min(1),
   hashtags: z.array(z.string()),
 })

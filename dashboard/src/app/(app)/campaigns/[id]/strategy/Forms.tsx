@@ -24,7 +24,7 @@ export function GenerateButton({ campaignId, label }: { campaignId: string; labe
 
 export type TopicRow = { id: string; title: string; angle: string; whyNow: string }
 
-export function PickForm({ campaignId, topics, videosPerTopic }: { campaignId: string; topics: TopicRow[]; videosPerTopic: number }) {
+export function PickForm({ campaignId, topics }: { campaignId: string; topics: TopicRow[] }) {
   const [state, action, pending] = useActionState<SplitState, FormData>(pickTopicsAction.bind(null, campaignId), undefined)
   const [count, setCount] = useState(0)
   return (
@@ -47,9 +47,9 @@ export function PickForm({ campaignId, topics, videosPerTopic }: { campaignId: s
         {state?.error && <p role="alert" className={errorText}>{state.error}</p>}
         {state?.ok && <p role="status" className={okText}>{state.ok}</p>}
         <button disabled={pending || count === 0} className={primaryButton}>
-          {pending ? 'Starting…' : count === 0 ? 'Make videos' : `Make ${count * videosPerTopic} video${count * videosPerTopic === 1 ? '' : 's'}`}
+          {pending ? 'Writing the scripts…' : count === 0 ? 'Write scripts' : `Write ${count} script${count === 1 ? '' : 's'}`}
         </button>
-        <p className="text-sm text-steel">Each video takes a few minutes and costs real money (about $2 to $5 per topic). You review every video before anything is posted.</p>
+        <p className="text-sm text-steel">Next you read and approve each script on the Scripts tab. Writing scripts costs almost nothing. Pictures are made when you approve a script, and the videos only after you approve the pictures.</p>
       </div>
     </form>
   )

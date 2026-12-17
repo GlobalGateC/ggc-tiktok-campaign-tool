@@ -1,4 +1,5 @@
 import { describe, expect, test } from 'vitest'
+import { SCENE_COUNT as N } from '@/lib/pipeline/length'
 import { stubProviders } from '@/lib/ai/stub'
 import { ClipError } from '@/lib/ai/higgsfield'
 import type { Providers } from '@/lib/pipeline/providers'
@@ -58,6 +59,7 @@ async function drain(w: ReturnType<typeof world>, max = 30) {
   for (let i = 0; i < max; i++) {
     const r = await advanceOneJob(w.deps)
     results.push(r)
+    if (w.job.status === 'review') w.job.status = 'queued' // the client approved the pictures
     if (r === 'idle' || r === 'blocked') break
     if (w.job.status === 'failed' || w.job.status === 'done') break
   }
@@ -71,15 +73,62 @@ describe('advanceOneJob', () => {
     expect(await advanceOneJob(w.deps)).toBe('idle')
   })
 
+  test('a queued picture job writes scripts and pictures, then waits for the client to approve them', async () => {
+    const w = world()
+    expect(await advanceOneJob(w.deps)).toBe('advanced')
+    expect(w.job.step).toBe('clips')
+    expect(w.job.status).toBe('review')
+    // nothing else runs, and no clip is paid for, while the pictures wait
+    expect(await advanceOneJob(w.deps)).toBe('idle')
+    expect(w.job.status).toBe('review')
+    expect(w.job.spent_usd).toBeCloseTo(N * 0.12, 5)
+  })
+
+  test('once approved, the clips use the pictures and the edited scene descriptions', async () => {
+    const base = stubProviders({ imageUsd: 0.12, clipUsd: 1.5 })
+    const clipPrompts: string[] = []
+    const w = world({ providers: { ...base, startClip: (p) => (clipPrompts.push(p.prompt), base.startClip(p)) } })
+    await advanceOneJob(w.deps)
+    w.job.state.scripts!.en!.scenes[0].visual = 'A warehouse at dawn'
+    w.job.status = 'queued'
+    await advanceOneJob(w.deps)
+    expect(clipPrompts[0]).toContain('A warehouse at dawn')
+  })
+
   test('a queued picture job writes scripts and 3 pictures, then moves to clips', async () => {
     const w = world()
     expect(await advanceOneJob(w.deps)).toBe('advanced')
     expect(w.job.step).toBe('clips')
-    expect(w.job.status).toBe('queued')
-    expect(w.job.state.pictures).toHaveLength(3)
+    expect(w.job.status).toBe('review')
+    expect(w.job.state.pictures).toHaveLength(N)
     expect(Object.keys(w.job.state.scripts!).sort()).toEqual(['en', 'es'])
-    expect(w.job.spent_usd).toBeCloseTo(0.36, 5)
-    expect(w.log.put.filter((p) => p.includes('picture'))).toHaveLength(3)
+    expect(w.job.spent_usd).toBeCloseTo(N * 0.12, 5)
+    expect(w.log.put.filter((p) => p.includes('picture'))).toHaveLength(N)
+  })
+
+  test('a job that already has approved scripts uses them exactly and writes no new ones', async () => {
+    const base = stubProviders({ imageUsd: 0.12, clipUsd: 1.5 })
+    let scriptCalls = 0
+    const prompts: string[] = []
+    const providers: Providers = {
+      ...base,
+      script: async (...a) => (scriptCalls++, base.script(...a)),
+      image: async (prompt, ref) => (prompts.push(prompt), base.image(prompt, ref)),
+    }
+    const w = world({ providers })
+    const mk = (language: 'en' | 'es') => ({
+      language,
+      hook: 'h',
+      scenes: Array.from({ length: N }, (_, k) => k + 1).map((n) => ({ narration: `Approved ${language} ${n}`, visual: `Approved visual ${n}` })),
+      caption: `Approved caption ${language}`,
+      hashtags: ['#x'],
+    })
+    w.job.state = { scripts: { en: mk('en'), es: mk('es') } }
+    expect(await advanceOneJob(w.deps)).toBe('advanced')
+    expect(scriptCalls).toBe(0)
+    expect(w.job.state.scripts!.es!.scenes[1].narration).toBe('Approved es 2')
+    expect(prompts[0]).toContain('Approved visual 1')
+    expect(w.job.state.pictures).toHaveLength(N)
   })
 
   test('the whole flow ends with a waiting video per language, with the Spanish text intact', async () => {
@@ -88,11 +137,11 @@ describe('advanceOneJob', () => {
     expect(w.job.status).toBe('done')
     expect(w.videos.en.status).toBe('waiting')
     expect(w.videos.es.status).toBe('waiting')
-    expect(w.videos.es.script!.scenes[2].narration).toContain('Núñez')
+    expect(w.videos.es.script!.scenes[N - 1].narration).toContain('Núñez')
     expect(w.videos.es.caption).toContain('Habla con un experto')
     expect(w.videos.es.file_path).toContain('camp1')
     expect(w.videos.en.file_path).not.toBe(w.videos.es.file_path)
-    expect(w.job.spent_usd).toBeCloseTo(0.36 + 3 * 1.5, 5)
+    expect(w.job.spent_usd).toBeCloseTo(N * 0.12 + N * 1.5, 5)
   })
 
   test('the live runner builds its picture and clip prompts from the shared style and asks for background sound only', async () => {
@@ -107,13 +156,13 @@ describe('advanceOneJob', () => {
       },
     })
     await drain(w)
-    expect(images).toHaveLength(3)
+    expect(images).toHaveLength(N)
     for (const prompt of images) {
       expect(prompt).toMatch(/anamorphic depth/i)
       expect(prompt).toMatch(/natural faces and hands/i)
       expect(prompt).toMatch(/no robots/i)
     }
-    expect(clips).toHaveLength(3)
+    expect(clips).toHaveLength(N)
     expect(clips[0].prompt).toMatch(/slow dolly-in/i)
     expect(clips[1].prompt).toMatch(/lateral tracking/i)
     expect(clips[2].prompt).toMatch(/push-in/i)
@@ -139,15 +188,15 @@ describe('advanceOneJob', () => {
     })
     await drain(w)
     expect(w.job.status).toBe('done')
-    expect(spoken).toHaveLength(6)
-    expect(spoken.filter(([l]) => l === 'es')).toHaveLength(3)
+    expect(spoken).toHaveLength(2 * N)
+    expect(spoken.filter(([l]) => l === 'es')).toHaveLength(N)
     expect(joins).toHaveLength(2)
     for (const j of joins) {
-      expect(j.narration).toHaveLength(3)
-      expect(j.narration!.map((n) => n.startSec)).toEqual([0, 5, 10])
+      expect(j.narration).toHaveLength(N)
+      expect(j.narration!.map((n) => n.startSec)).toEqual(Array.from({ length: N }, (_, i) => i * 5))
       expect(j.narration!.every((n) => n.windowSec === 5)).toBe(true)
     }
-    expect(w.job.spent_usd).toBeCloseTo(0.36 + 4.5 + 0.12, 5)
+    expect(w.job.spent_usd).toBeCloseTo(N * 0.12 + N * 1.5 + 2 * N * 0.02, 5)
   })
 
   test('a spending cap that cannot cover the voice blocks the render and fails the videos with the cap message', async () => {
@@ -163,10 +212,11 @@ describe('advanceOneJob', () => {
     const base = stubProviders({ imageUsd: 0, clipUsd: 1 })
     const w = world({ providers: { ...base, startClip: (p) => (starts++, base.startClip(p)) } })
     await advanceOneJob(w.deps) // picture
+    w.job.status = 'queued' // the pictures were approved
     expect(await advanceOneJob(w.deps)).toBe('waiting') // starts clips
-    expect(starts).toBe(3)
+    expect(starts).toBe(N)
     await drain(w)
-    expect(starts).toBe(3)
+    expect(starts).toBe(N)
     expect(w.job.status).toBe('done')
   })
 
@@ -176,9 +226,9 @@ describe('advanceOneJob', () => {
     const w = world({ providers: { ...base, startClip: (p) => (starts++, base.startClip(p)) } })
     await drain(w, 12)
     // clip 2 fails on its first request (stub id stub-2); retried clips get new ids, so they succeed
-    expect(starts).toBe(4)
+    expect(starts).toBe(N + 1)
     expect(w.job.status).toBe('done')
-    expect(w.job.spent_usd).toBeCloseTo(3, 5)
+    expect(w.job.spent_usd).toBeCloseTo(N, 5)
   })
 
   test('three failures in a row end the job, mark both videos failed with a readable reason, and stop paying', async () => {
@@ -193,7 +243,7 @@ describe('advanceOneJob', () => {
     await drain(w, 40)
     expect(w.job.status).toBe('failed')
     expect(w.job.attempts).toBe(3)
-    expect(starts).toBe(9) // 3 clips x 3 tries, then nothing more
+    expect(starts).toBe(N * 3) // every clip x 3 tries, then nothing more
     expect(w.job.spent_usd).toBe(0) // failed clips are not charged
     expect(w.videos.en.status).toBe('failed')
     expect(w.videos.en.fail_reason).toMatch(/content check|rejected/i)

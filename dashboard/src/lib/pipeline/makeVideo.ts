@@ -7,6 +7,7 @@ import { checkSpend } from '../jobs/budget'
 import { joinClips } from '../media/join'
 import { buildSrt } from '../media/srt'
 import type { Providers } from './providers'
+import { SCENE_SECONDS } from './length'
 
 export type PipelineOptions = {
   topic: Topic
@@ -45,7 +46,7 @@ export async function runPipeline(
   providers: Providers,
   log: (message: string) => void = () => {},
 ): Promise<PipelineResult> {
-  const durationSec = opts.durationSec ?? 5
+  const durationSec = opts.durationSec ?? SCENE_SECONDS
   const resolution = opts.resolution ?? '720p'
   const costs: CostLine[] = []
   const files: string[] = []

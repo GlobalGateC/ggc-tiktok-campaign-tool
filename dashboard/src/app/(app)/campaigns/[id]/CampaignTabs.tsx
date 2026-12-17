@@ -3,12 +3,14 @@ import Link from 'next/link'
 const TABS = [
   ['', 'Overview'],
   ['/strategy', 'Strategy'],
+  ['/scripts', 'Scripts'],
+  ['/pictures', 'Pictures'],
   ['/review', 'Review'],
   ['/launch', 'Launch'],
   ['/results', 'Results'],
 ] as const
 
-export function CampaignTabs({ id, active }: { id: string; active: '' | '/strategy' | '/review' | '/launch' | '/results' }) {
+export function CampaignTabs({ id, active }: { id: string; active: '' | '/strategy' | '/scripts' | '/pictures' | '/review' | '/launch' | '/results' }) {
   return (
     <nav aria-label="Campaign" className="mt-6 flex gap-6 overflow-x-auto overflow-y-hidden border-b border-rule">
       {TABS.map(([path, label]) => (

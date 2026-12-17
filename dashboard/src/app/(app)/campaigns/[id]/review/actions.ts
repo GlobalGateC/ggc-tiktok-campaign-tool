@@ -68,7 +68,10 @@ export async function retryTopic(id: string): Promise<ReviewState> {
   if (!video) return { error: 'Video not found.' }
   if (video.status !== 'failed') return { error: 'Only failed videos can be made again.' }
   const db = adminClient()
-  const { error } = await db.from('jobs').update({ step: 'picture', status: 'queued', attempts: 0, state: {}, error: null, updated_at: new Date().toISOString() }).eq('topic_id', video.topic_id)
+  // Keep the approved scripts, so making it again does not throw away the client's edits.
+  const { data: job } = await db.from('jobs').select('state').eq('topic_id', video.topic_id).maybeSingle()
+  const scripts = (job?.state as { scripts?: unknown } | null)?.scripts
+  const { error } = await db.from('jobs').update({ step: 'picture', status: 'queued', attempts: 0, state: scripts ? { scripts } : {}, error: null, updated_at: new Date().toISOString() }).eq('topic_id', video.topic_id)
   if (error) return { error: 'Could not start again. Try again.' }
   await db.from('videos').update({ status: 'working', fail_reason: null, updated_at: new Date().toISOString() }).eq('topic_id', video.topic_id).eq('status', 'failed')
   revalidatePath(`/campaigns/${video.campaign_id}/review`)

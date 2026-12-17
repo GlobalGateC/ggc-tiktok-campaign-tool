@@ -47,3 +47,12 @@ describe('nextJobState', () => {
     expect(nextJobState(done, 'fail')).toEqual(done)
   })
 })
+
+describe('a job in review', () => {
+  test('is not moved by any event: only the client approving it sets it back to queued', () => {
+    const held = { step: 'clips', status: 'review', attempts: 0 } as const
+    expect(nextJobState(held, 'start')).toEqual(held)
+    expect(nextJobState(held, 'succeed')).toEqual(held)
+    expect(nextJobState(held, 'fail')).toEqual(held)
+  })
+})

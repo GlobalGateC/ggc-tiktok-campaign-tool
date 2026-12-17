@@ -41,7 +41,16 @@ export default async function AppLayout({ children }: { children: ReactNode }) {
           </form>
         </div>
       </aside>
-      <main className="min-w-0 px-6 py-10 md:px-12">{children}</main>
+      <div className="flex min-w-0 flex-col">
+        <main className="min-w-0 flex-1 px-6 py-10 md:px-12">{children}</main>
+        <footer className="flex flex-wrap items-center justify-between gap-4 border-t border-rule px-6 py-5 md:px-12">
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img src="/GlobalGate_logo_horizontal_color.svg" alt="Global Gate Consulting" className="h-16 w-auto" />
+          <a href="https://globalgateconsulting.com" target="_blank" rel="noreferrer" className="text-sm text-steel underline underline-offset-4 hover:text-ink">
+            globalgateconsulting.com
+          </a>
+        </footer>
+      </div>
     </div>
   )
 }

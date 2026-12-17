@@ -5,6 +5,7 @@ import { adminClient } from '@/lib/supabase/admin'
 import { signedUrl } from '@/lib/storage/storage'
 import { CampaignTabs } from '../CampaignTabs'
 import { AutoRefresh } from './AutoRefresh'
+import { progressNote } from '@/lib/jobs/progress'
 import { VideoCard, type CardVideo } from './VideoCard'
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
@@ -29,7 +30,7 @@ export default async function ReviewPage({ params, searchParams }: { params: Pro
   const languages = LANGUAGES.filter(([code]) => (c.languages as string[]).includes(code))
   const active = languages.find(([code]) => code === lang)?.[0] ?? languages[0][0]
 
-  const { data: rows } = await db.from('videos').select('id, language, status, caption, hashtags, file_path, srt_path, reject_reason, fail_reason, topics(title)').eq('campaign_id', id).order('created_at').order('id')
+  const { data: rows } = await db.from('videos').select('id, language, status, caption, hashtags, file_path, srt_path, reject_reason, fail_reason, topics(title)').eq('campaign_id', id).neq('status', 'script').order('created_at').order('id')
   const all = rows ?? []
   const counts = Object.fromEntries(COUNTS.map(([s]) => [s, all.filter((v) => v.language === active && v.status === s).length]))
 
@@ -48,6 +49,11 @@ export default async function ReviewPage({ params, searchParams }: { params: Pro
         failReason: v.fail_reason,
       })),
   )
+  const { data: jobRows } = await db.from('jobs').select('step, status, topics!inner(campaign_id)').eq('topics.campaign_id', id).in('status', ['queued', 'running'])
+  const { count: waitingPictures } = await db.from('jobs').select('id, topics!inner(campaign_id)', { count: 'exact', head: true }).eq('topics.campaign_id', id).eq('status', 'review')
+  const steps = ['picture', 'clips', 'render']
+  const activeJobs = jobRows ?? []
+  const earliest = activeJobs.map((j) => j.step as string).sort((a, b) => steps.indexOf(a) - steps.indexOf(b))[0]
   const approvedTotal = all.filter((v) => v.status === 'approved' && v.file_path).length
 
   return (
@@ -55,6 +61,26 @@ export default async function ReviewPage({ params, searchParams }: { params: Pro
       <h1 className="font-display text-4xl font-bold">{c.name}</h1>
       <CampaignTabs id={id} active="/review" />
       <AutoRefresh active={all.some((v) => v.status === 'working')} />
+
+      {(waitingPictures ?? 0) > 0 && (
+        <p role="status" className="mt-8 max-w-prose border-l-4 border-hold pl-3">
+          {waitingPictures} topic{waitingPictures === 1 ? ' is' : 's are'} waiting for picture approval before the videos are made.{' '}
+          <Link href={`/campaigns/${id}/pictures`} className="underline underline-offset-4">Go to Pictures</Link>
+        </p>
+      )}
+
+      {activeJobs.length > 0 && (
+        <div role="status" aria-live="polite" className="mt-8 max-w-prose border-l-4 border-ink pl-3">
+          <p className="font-semibold">
+            Making {activeJobs.length} {activeJobs.length === 1 ? 'topic' : 'topics'}, in English and Spanish. This takes about 10 to 15 minutes.
+          </p>
+          <p className="mt-1 text-steel">{progressNote(earliest)}</p>
+          <div className="mt-3 h-1.5 w-full max-w-sm overflow-hidden rounded-full bg-rule">
+            <div className="h-full w-1/3 animate-pulse rounded-full bg-ink" />
+          </div>
+          <p className="mt-2 text-sm text-steel">You can leave this page. The videos appear here when they are ready.</p>
+        </div>
+      )}
 
       <p className="mt-8 max-w-prose border-l-4 border-hold pl-3">
         These videos are made with AI. When you post one on TikTok, switch on TikTok&apos;s AI-generated content label.
@@ -87,7 +113,7 @@ export default async function ReviewPage({ params, searchParams }: { params: Pro
       {cards.length === 0 ? (
         <div className="mt-10 max-w-xl">
           <p className="font-display text-2xl font-bold">No videos yet</p>
-          <p className="mt-2 text-steel">Pick topics on the Strategy tab. The videos show up here as they finish.</p>
+          <p className="mt-2 text-steel">Choose topics on the Strategy tab, approve their scripts on the Scripts tab and their pictures on the Pictures tab. The videos show up here as they finish.</p>
           <Link href={`/campaigns/${id}/strategy`} className="mt-6 inline-block underline underline-offset-4">Go to Strategy</Link>
         </div>
       ) : (
