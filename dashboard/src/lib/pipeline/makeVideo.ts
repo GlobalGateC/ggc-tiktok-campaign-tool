@@ -101,7 +101,7 @@ export async function runPipeline(
     const params = await Promise.all(
       pictures.map(async (image, i) => ({
         imageUrl: await providers.publicUrl(`pipeline/${slug}/picture-${i + 1}.${extensionOf(image.mimeType)}`, image),
-        prompt: `${visuals[i]}. Gentle, natural movement.`,
+        prompt: `${visuals[i]}. Realistic, cinematic image. Gentle, natural movement.`,
         durationSec,
         resolution,
         idempotencyKey: crypto.randomUUID(),

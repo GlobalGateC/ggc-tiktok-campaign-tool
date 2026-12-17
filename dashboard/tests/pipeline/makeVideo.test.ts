@@ -63,6 +63,14 @@ describe('runPipeline', () => {
     for (const prompt of prompts) expect(prompt).toMatch(/presenter.*reference image/i)
   }, 120_000)
 
+  test('every prompt sent to Higgsfield asks for a realistic, cinematic image', async () => {
+    const prompts: string[] = []
+    const p = stubProviders()
+    await runPipeline(base, { ...p, startClip: (params, ...rest) => (prompts.push(params.prompt), p.startClip(params, ...rest)) })
+    expect(prompts).toHaveLength(3)
+    for (const prompt of prompts) expect(prompt).toMatch(/realistic.*cinematic|cinematic.*realistic/i)
+  }, 120_000)
+
   test('costs add up: 3 pictures and 3 clips', async () => {
     const r = await runPipeline(base, stubProviders({ imageUsd: 0.1, clipUsd: 1 }))
     expect(r.totalUsd).toBeCloseTo(3.3, 5)
