@@ -17,3 +17,10 @@ temp/resources/*
 !temp/outputs/.gitkeep
 !temp/resources/.gitkeep
 .playwright-mcp/
+.client-repo.git/
+
+# temp/ is disposable: keep only the folder structure
+temp/*
+!temp/outputs/
+!temp/resources/
+.impeccable/
