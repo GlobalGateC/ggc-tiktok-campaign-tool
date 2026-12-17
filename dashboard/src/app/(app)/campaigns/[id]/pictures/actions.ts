@@ -11,27 +11,49 @@ import { deleteFiles } from '@/lib/storage/storage'
 import { toVerticalJpeg } from '@/lib/media/vertical'
 import { makeNewPicture } from '@/lib/pictures/make'
 import {
-  allApproved, approveAll, editSceneDescription, PictureReviewError, replacePicture, restorePicture, setApproved, validateUpload,
+  allApproved, approveAll, assertScene, editSceneDescription, PictureReviewError, replacePicture, restorePicture, setApproved, validateUpload,
 } from '@/lib/pictures/review'
 
 export type PictureState = { error?: string; ok?: string } | undefined
 
-type Held = { id: string; state: JobState; spent: number }
+type Held = { id: string; state: JobState; spent: number; updatedAt: string }
+
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
+const round = (n: number) => Math.round(n * 1000) / 1000
 
 async function loadHeld(campaignId: string, topicId: string): Promise<Held | null> {
+  if (!UUID.test(campaignId) || !UUID.test(topicId)) return null
   const { data } = await adminClient()
     .from('jobs')
-    .select('id, state, spent_usd, topics!inner(campaign_id)')
+    .select('id, state, spent_usd, updated_at, topics!inner(campaign_id)')
     .eq('topic_id', topicId)
     .eq('topics.campaign_id', campaignId)
     .eq('status', 'review')
     .maybeSingle()
-  return data ? { id: data.id, state: (data.state ?? {}) as JobState, spent: Number(data.spent_usd) } : null
+  return data ? { id: data.id, state: (data.state ?? {}) as JobState, spent: Number(data.spent_usd), updatedAt: data.updated_at } : null
 }
 
-async function saveHeld(held: Held, state: JobState, spent = held.spent): Promise<boolean> {
-  const { error } = await adminClient().from('jobs').update({ state, spent_usd: spent, updated_at: new Date().toISOString() }).eq('id', held.id).eq('status', 'review')
-  return !error
+/**
+ * Saves a change to the held job. The save only goes through if nobody changed the job since it was read;
+ * if someone did (two clicks at once), the change is applied again on top of the newer state, so neither
+ * the pictures nor the money spent are overwritten. `spendUsd` is added to what the job has spent.
+ */
+async function commit(campaignId: string, topicId: string, first: Held, build: (state: JobState) => JobState, spendUsd = 0): Promise<boolean> {
+  let current: Held | null = first
+  for (let attempt = 0; attempt < 4 && current; attempt++) {
+    const next = build(current.state)
+    const { data, error } = await adminClient()
+      .from('jobs')
+      .update({ state: next, spent_usd: round(current.spent + spendUsd), updated_at: new Date().toISOString() })
+      .eq('id', current.id)
+      .eq('status', 'review')
+      .eq('updated_at', current.updatedAt)
+      .select('id')
+    if (error) return false
+    if (data && data.length > 0) return true
+    current = await loadHeld(campaignId, topicId)
+  }
+  return false
 }
 
 const GONE = { error: 'These pictures were already approved, or no longer exist.' }
@@ -48,11 +70,13 @@ export async function makeNewPictureAction(campaignId: string, topicId: string, 
   if (!held) return GONE
   const deps = liveRunnerDeps()
   try {
+    assertScene(held.state, index)
     const described = editSceneDescription(held.state, index, description)
     const ctx = await deps.loadContext({ id: held.id, topic_id: topicId, step: 'clips', attempts: 0, spent_usd: held.spent, state: held.state } as JobRow)
     if (checkSpend(ctx.campaignSpentUsd, ctx.capUsd, deps.providers.imageUsd) === 'blocked') return { error: 'The spending limit for this campaign has been reached. Raise it in Settings to make more pictures.' }
     const { picture, usd } = await makeNewPicture(deps, { jobId: held.id, state: described, index })
-    return (await saveHeld(held, replacePicture(described, index, picture), Math.round((held.spent + usd) * 1000) / 1000)) ? finish(campaignId, 'New picture ready.') : SAVE_FAILED
+    const saved = await commit(campaignId, topicId, held, (s) => replacePicture(editSceneDescription(s, index, description), index, picture), usd)
+    return saved ? finish(campaignId, 'New picture ready.') : SAVE_FAILED
   } catch (e) {
     return plain(e, 'The picture could not be made just now. Try again in a minute.')
   }
@@ -66,11 +90,12 @@ export async function uploadPictureAction(campaignId: string, topicId: string, i
   const file = form.get('file')
   if (!(file instanceof File)) return { error: 'Choose a picture to upload.' }
   try {
+    assertScene(held.state, index)
     validateUpload(file.type, file.size)
     const jpeg = await toVerticalJpeg(new Uint8Array(await file.arrayBuffer()))
     const path = `jobs/${held.id}/picture-${index + 1}-upload-${Date.now().toString(36)}.jpg`
     await liveRunnerDeps().store.put(path, jpeg, 'image/jpeg')
-    return (await saveHeld(held, replacePicture(held.state, index, { path, mime: 'image/jpeg' }))) ? finish(campaignId, 'Your picture is in.') : SAVE_FAILED
+    return (await commit(campaignId, topicId, held, (s) => replacePicture(s, index, { path, mime: 'image/jpeg' }))) ? finish(campaignId, 'Your picture is in.') : SAVE_FAILED
   } catch (e) {
     return plain(e, 'Could not use that picture. Try another one.')
   }
@@ -81,7 +106,7 @@ async function change(campaignId: string, topicId: string, edit: (s: JobState) =
   const held = await loadHeld(campaignId, topicId)
   if (!held) return GONE
   try {
-    return (await saveHeld(held, edit(held.state))) ? finish(campaignId, ok) : SAVE_FAILED
+    return (await commit(campaignId, topicId, held, edit)) ? finish(campaignId, ok) : SAVE_FAILED
   } catch (e) {
     return plain(e, 'Could not do that. Try again.')
   }
@@ -118,7 +143,9 @@ export async function makeNewSetAction(campaignId: string, topicId: string): Pro
     const rest = await Promise.all(Array.from({ length: count - 1 }, (_, k) => makeNewPicture(deps, { jobId: held.id, state, index: k + 1 })))
     rest.forEach((r, k) => (state = replacePicture(state, k + 1, r.picture)))
     const usd = first.usd + rest.reduce((sum, r) => sum + r.usd, 0)
-    return (await saveHeld(held, state, Math.round((held.spent + usd) * 1000) / 1000)) ? finish(campaignId, 'A whole new set is ready.') : SAVE_FAILED
+    const made = [first.picture, ...rest.map((r) => r.picture)]
+    const saved = await commit(campaignId, topicId, held, (s) => made.reduce((acc, picture, i) => replacePicture(acc, i, picture), s), usd)
+    return saved ? finish(campaignId, 'A whole new set is ready.') : SAVE_FAILED
   } catch (e) {
     return plain(e, 'The pictures could not be made just now. Try again in a minute.')
   }

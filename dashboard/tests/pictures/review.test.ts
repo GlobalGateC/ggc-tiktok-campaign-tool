@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'vitest'
 import {
-  allApproved, approveAll, editSceneDescription, PictureReviewError, replacePicture, restorePicture, setApproved, validateUpload,
+  allApproved, approveAll, assertScene, editSceneDescription, PictureReviewError, replacePicture, restorePicture, setApproved, validateUpload,
   MAX_UPLOAD_BYTES, MAX_DESCRIPTION_CHARS,
 } from '@/lib/pictures/review'
 import type { JobState } from '@/lib/jobs/runner'
@@ -89,5 +89,15 @@ describe('validateUpload', () => {
     expect(() => validateUpload('application/pdf', 1000)).toThrow(/JPG or PNG/)
     expect(() => validateUpload('image/png', 0)).toThrow(/empty/i)
     expect(() => validateUpload('image/png', MAX_UPLOAD_BYTES + 1)).toThrow(/too big/i)
+  })
+})
+
+describe('assertScene', () => {
+  test('accepts a whole number inside the pictures', () => {
+    expect(assertScene(state(), 0)).toBe(0)
+    expect(assertScene(state(), 2)).toBe(2)
+  })
+  test('refuses text, path tricks, fractions, negatives and numbers past the end', () => {
+    for (const bad of ['1', '0/../x', '../..', 1.5, -1, 3, NaN, Infinity, null, undefined]) expect(() => assertScene(state(), bad)).toThrow(PictureReviewError)
   })
 })

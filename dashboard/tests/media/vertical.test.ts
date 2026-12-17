@@ -12,6 +12,12 @@ const sizeOf = (bytes: Uint8Array) => {
 }
 
 describe('toVerticalJpeg', () => {
+  test('refuses anything that is not really a JPEG or PNG, even text ffmpeg could treat as a playlist', async () => {
+    const playlist = new TextEncoder().encode('ffconcat version 1.0\nfile /etc/hosts\n')
+    await expect(toVerticalJpeg(playlist)).rejects.toThrow(/could not read that picture/i)
+    await expect(toVerticalJpeg(new TextEncoder().encode('GIF89a....'))).rejects.toThrow(/could not read that picture/i)
+  })
+
   test('a wide photo becomes a 720x1280 JPEG, cropped from the middle', async () => {
     const out = await toVerticalJpeg(make('1600x900', 'mjpeg'))
     expect(out[0]).toBe(0xff); expect(out[1]).toBe(0xd8)

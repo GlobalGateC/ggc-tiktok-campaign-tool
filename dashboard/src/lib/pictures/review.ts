@@ -7,6 +7,13 @@ export class PictureReviewError extends Error {}
 
 type Picture = { path: string; mime: string }
 
+/** The scene number must be a whole number inside the pictures. Call this before using it in a file name. */
+export function assertScene(state: JobState, index: unknown): number {
+  if (typeof index !== 'number') throw new PictureReviewError('That scene does not exist.')
+  checkIndex(state, index)
+  return index
+}
+
 function checkIndex(state: JobState, index: number): Picture[] {
   const pictures = state.pictures ?? []
   if (!Number.isInteger(index) || index < 0 || index >= pictures.length) throw new PictureReviewError('That scene does not exist.')
