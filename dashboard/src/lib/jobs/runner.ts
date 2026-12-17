@@ -89,7 +89,7 @@ export function readableReason(error: unknown): string {
   if (error instanceof SpendBlocked) return 'This campaign reached its spending limit, so the video was not made.'
   if (/moderation|nsfw|content/i.test(text)) return "The video service's content check rejected a scene. Try a different topic."
   if (/timed out/i.test(text)) return 'The video took too long to make. Try again later.'
-  return 'Something went wrong while making this video. Try a different topic, or ask ASTRA-11 to look at it.'
+  return 'Something went wrong while making this video. Click Make again, or try a different topic.'
 }
 
 /**
