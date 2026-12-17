@@ -95,6 +95,14 @@ describe('generateScript', () => {
 })
 
 describe('buildScriptPrompt', () => {
+
+  test('the visual instruction asks for realistic cinematic scenes and rules out illustrations and blank backgrounds', () => {
+    const { user } = buildScriptPrompt(topic, 'en', input)
+    expect(user).toMatch(/realistic/i)
+    expect(user).toMatch(/cinematic/i)
+    expect(user).toMatch(/never.*illustration/i)
+    expect(user).toMatch(/white background|blank background/i)
+  })
   test('Spanish prompt asks for Spanish, carries the brand guide and forbids promises about results', () => {
     const { system, user } = buildScriptPrompt(topic, 'es', input)
     const all = `${system}\n${user}`

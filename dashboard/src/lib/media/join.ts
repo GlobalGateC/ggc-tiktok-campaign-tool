@@ -14,8 +14,10 @@ export type JoinArgs = {
 
 const DEFAULT_FONTS_DIR = path.resolve(process.cwd(), 'assets/fonts')
 
-// Libass sizes are relative to a 288 px tall canvas: 11 is about 49 px on a 1280 px tall video.
-const SUBTITLE_STYLE = 'FontName=Inter,FontSize=11,Bold=1,PrimaryColour=&H00FFFFFF,OutlineColour=&H00000000,BorderStyle=1,Outline=3,Shadow=0,Alignment=2,MarginV=70'
+// Libass sizes are relative to a 288 px tall canvas: 10 is about 44 px on a 1280 px tall video.
+// Regular weight, a thin soft outline and a soft shadow instead of a heavy black border, a little letter spacing,
+// and MarginV 72 (about 320 px up, the lower third) to stay clear of TikTok's own caption and buttons.
+const SUBTITLE_STYLE = 'FontName=Inter,FontSize=10,Bold=0,PrimaryColour=&H00FFFFFF,OutlineColour=&H99000000,BackColour=&HB0000000,BorderStyle=1,Outline=1.2,Shadow=2.5,Spacing=0.3,Alignment=2,MarginV=72'
 
 /** Escapes a value inside an ffmpeg filter argument. */
 const esc = (v: string) => v.replace(/\\/g, '\\\\').replace(/:/g, '\\:').replace(/'/g, "\\'")

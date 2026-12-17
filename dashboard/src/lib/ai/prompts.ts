@@ -52,6 +52,7 @@ export function buildScriptPrompt(
       `Write a TikTok video script in ${name} with exactly 3 scenes of about 5 seconds each.`,
       'Reply as JSON: {"hook":"...","scenes":[{"narration":"...","visual":"..."}],"caption":"...","hashtags":["#..."]}',
       'narration: what is said in the scene (about 12 words). visual: what the viewer sees, described in English for an image generator.',
+      'Every visual is a realistic, cinematic photograph of a real place or real people, shot on a professional cinema camera with natural light. Never an illustration, drawing, cartoon, flat or vector graphic, and never a white background or blank space: the scene fills the whole frame. Brand colors may appear only as small details inside the scene. No text, logos or numbers in the picture.',
     ].join('\n'),
   }
 }

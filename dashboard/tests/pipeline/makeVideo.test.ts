@@ -63,12 +63,60 @@ describe('runPipeline', () => {
     for (const prompt of prompts) expect(prompt).toMatch(/presenter.*reference image/i)
   }, 120_000)
 
+  test('every picture prompt asks for a realistic, cinematic photograph that fills the frame', async () => {
+    const prompts: string[] = []
+    const p = stubProviders()
+    await runPipeline(base, { ...p, image: (prompt, ref) => (prompts.push(prompt), p.image(prompt, ref)) })
+    expect(prompts).toHaveLength(3)
+    for (const prompt of prompts) {
+      expect(prompt).toMatch(/realistic/i)
+      expect(prompt).toMatch(/cinematic/i)
+      expect(prompt).toMatch(/photograph/i)
+      expect(prompt).toMatch(/full.frame/i)
+      expect(prompt).toMatch(/anamorphic depth/i)
+      expect(prompt).toMatch(/no robots/i)
+      expect(prompt).toMatch(/no unreadable text/i)
+    }
+  }, 120_000)
+
   test('every prompt sent to Higgsfield asks for a realistic, cinematic image', async () => {
     const prompts: string[] = []
     const p = stubProviders()
     await runPipeline(base, { ...p, startClip: (params, ...rest) => (prompts.push(params.prompt), p.startClip(params, ...rest)) })
     expect(prompts).toHaveLength(3)
     for (const prompt of prompts) expect(prompt).toMatch(/realistic.*cinematic|cinematic.*realistic/i)
+    for (const prompt of prompts) {
+      expect(prompt).toMatch(/controlled dolly and tracking/i)
+      expect(prompt).toMatch(/no flickering/i)
+      expect(prompt).toMatch(/no visual morphing/i)
+      expect(prompt).not.toMatch(/central subject/i)
+    }
+  }, 120_000)
+
+  test('each scene gets its own camera move, the movement instruction comes first, and each clip is one continuous shot', async () => {
+    const prompts: string[] = []
+    const p = stubProviders()
+    await runPipeline(base, { ...p, startClip: (params, ...rest) => (prompts.push(params.prompt), p.startClip(params, ...rest)) })
+    expect(prompts).toHaveLength(3)
+    expect(prompts[0]).toMatch(/slow dolly-in/i)
+    expect(prompts[1]).toMatch(/lateral tracking/i)
+    expect(prompts[2]).toMatch(/push-in/i)
+    for (const prompt of prompts) {
+      expect(prompt).toMatch(/one continuous shot/i)
+      expect(prompt.search(/camera:/i)).toBeLessThan(prompt.search(/ultra-realistic/i))
+    }
+  }, 120_000)
+
+  test('picture and clip prompts protect faces and hands', async () => {
+    const pictures: string[] = []
+    const clips: string[] = []
+    const p = stubProviders()
+    await runPipeline(base, {
+      ...p,
+      image: (prompt, ref) => (pictures.push(prompt), p.image(prompt, ref)),
+      startClip: (params, ...rest) => (clips.push(params.prompt), p.startClip(params, ...rest)),
+    })
+    for (const prompt of [...pictures, ...clips]) expect(prompt).toMatch(/natural faces and hands/i)
   }, 120_000)
 
   test('costs add up: 3 pictures and 3 clips', async () => {

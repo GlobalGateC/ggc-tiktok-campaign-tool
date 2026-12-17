@@ -1,6 +1,7 @@
 import { mkdirSync, writeFileSync } from 'node:fs'
 import path from 'node:path'
 import type { ImageData } from '../ai/nanoBanana'
+import { CAMERA_AND_REALISM, cameraMove, HUMAN_REALISM, NEGATIVE_CONSTRAINTS, STABILITY, VISUAL_STYLE } from './style'
 import type { Language, StrategyInput, Topic, VideoScript } from '../ai/types'
 import { checkSpend } from '../jobs/budget'
 import { joinClips } from '../media/join'
@@ -88,7 +89,7 @@ export async function runPipeline(
         : i > 0
           ? 'Same person and style as the reference image. '
           : ''
-      const prompt = `${intro}${visuals[i]}. Vertical 9:16, photographic, natural light.`
+      const prompt = `${intro}${visuals[i]}. Photograph, vertical 9:16, full frame with no empty space. ${VISUAL_STYLE} ${HUMAN_REALISM} ${NEGATIVE_CONSTRAINTS}`
       const reference = opts.avatar ?? (i > 0 ? pictures[0] : undefined)
       const image = await providers.image(prompt, reference)
       spend(`picture ${i + 1}`, providers.imageUsd)
@@ -101,7 +102,7 @@ export async function runPipeline(
     const params = await Promise.all(
       pictures.map(async (image, i) => ({
         imageUrl: await providers.publicUrl(`pipeline/${slug}/picture-${i + 1}.${extensionOf(image.mimeType)}`, image),
-        prompt: `${visuals[i]}. Realistic, cinematic image. Gentle, natural movement.`,
+        prompt: `${visuals[i]}. Camera: ${cameraMove(i)}, one continuous shot, gentle natural movement. ${VISUAL_STYLE} ${CAMERA_AND_REALISM} ${HUMAN_REALISM} ${NEGATIVE_CONSTRAINTS} ${STABILITY}`,
         durationSec,
         resolution,
         idempotencyKey: crypto.randomUUID(),
