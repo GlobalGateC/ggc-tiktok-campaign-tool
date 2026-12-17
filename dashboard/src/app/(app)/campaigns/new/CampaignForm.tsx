@@ -70,8 +70,9 @@ export function CampaignForm() {
       </fieldset>
 
       <div>
-        <label htmlFor="budgetUsd" className={labelText}>Total budget in US dollars</label>
+        <label htmlFor="budgetUsd" className={labelText}>Total TikTok ad budget in US dollars</label>
         <input id="budgetUsd" name="budgetUsd" inputMode="decimal" defaultValue={v?.budgetUsd} className={`${textField} max-w-xs`} />
+        <p className="mt-1 text-sm text-steel">What you plan to spend promoting this campaign on TikTok. The tool uses it to suggest a split by country. It does not spend anything.</p>
         <FieldError message={e.budgetUsd} />
       </div>
 
