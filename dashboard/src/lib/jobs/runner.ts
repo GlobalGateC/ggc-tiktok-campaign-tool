@@ -87,6 +87,9 @@ const extensionOf = (mime: string) => (mime === 'image/jpeg' ? 'jpg' : mime === 
 export function readableReason(error: unknown): string {
   const text = error instanceof Error ? error.message : String(error)
   if (error instanceof SpendBlocked) return 'This campaign reached its spending limit, so the video was not made.'
+  if (/credit balance|insufficient (credit|funds|balance)|not enough credit|out of credit|top up|payment required/i.test(text)) {
+    return 'The AI service account is out of credit, so the video was not made. The account owner needs to top up the balance, then click Make again.'
+  }
   if (/moderation|nsfw|content/i.test(text)) return "The video service's content check rejected a scene. Try a different topic."
   if (/timed out/i.test(text)) return 'The video took too long to make. Try again later.'
   return 'Something went wrong while making this video. Click Make again, or try a different topic.'
