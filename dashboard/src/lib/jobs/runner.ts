@@ -6,6 +6,7 @@ import type { ImageData } from '../ai/nanoBanana'
 import { ClipError } from '../ai/higgsfield'
 import type { JoinArgs } from '../media/join'
 import { buildSrt } from '../media/srt'
+import { buildClipPrompt, buildPicturePrompt } from '../pipeline/style'
 import type { Providers } from '../pipeline/providers'
 import { checkSpend } from './budget'
 import { nextJobState, type JobStep } from './state'
@@ -66,7 +67,7 @@ export interface RunnerDeps {
     get(filePath: string): Promise<Uint8Array>
     signedUrl(filePath: string, expiresInSec: number): Promise<string>
   }
-  join(args: JoinArgs): Promise<{ subtitlesBurned: boolean }>
+  join(args: JoinArgs): Promise<{ subtitlesBurned: boolean; audioMixed?: boolean }>
   now(): number
 }
 
@@ -123,7 +124,7 @@ export async function advanceOneJob(deps: RunnerDeps): Promise<RunResult> {
       state = r.state
       outcome = r.done ? 'next' : 'waiting'
     } else {
-      await renderStep(deps, job, ctx)
+      await renderStep(deps, job, ctx, guard, charge)
       outcome = 'next'
     }
 
@@ -160,7 +161,7 @@ async function pictureStep(deps: RunnerDeps, job: JobRow, ctx: JobContext, guard
   for (let i = 0; i < visuals.length; i++) {
     guard(providers.imageUsd)
     const intro = i > 0 ? 'Same person and style as the reference image. ' : ''
-    const image = await providers.image(`${intro}${visuals[i]}. Vertical 9:16, photographic, natural light.`, i > 0 ? first : undefined)
+    const image = await providers.image(buildPicturePrompt(visuals[i], intro), i > 0 ? first : undefined)
     first ??= image
     const filePath = `jobs/${job.id}/picture-${i + 1}.${extensionOf(image.mimeType)}`
     await deps.store.put(filePath, image.bytes, image.mimeType)
@@ -185,10 +186,11 @@ async function clipsStep(
 
   const params = async (i: number) => ({
     imageUrl: await store.signedUrl(pictures[i].path, SIGNED_URL_SECONDS),
-    prompt: `${(job.state.scripts?.en ?? Object.values(job.state.scripts ?? {})[0])?.scenes[i]?.visual ?? ctx.topic.title}. Gentle, natural movement.`,
+    prompt: buildClipPrompt((job.state.scripts?.en ?? Object.values(job.state.scripts ?? {})[0])?.scenes[i]?.visual ?? ctx.topic.title, i),
     durationSec: CLIP_SECONDS,
     resolution: '720p' as const,
     idempotencyKey: clips[i].key,
+    generateAudio: true, // background ambience and music only; the voice-over is added in the render step
   })
 
   // 1. Start the clips that have not started. All prices are checked before the first one starts.
@@ -240,7 +242,7 @@ async function clipsStep(
   throw new StepError(reason, retry)
 }
 
-async function renderStep(deps: RunnerDeps, job: JobRow, ctx: JobContext): Promise<void> {
+async function renderStep(deps: RunnerDeps, job: JobRow, ctx: JobContext, guard: (usd: number) => void, charge: (usd: number) => void): Promise<void> {
   const clips = job.state.clips ?? []
   const scripts = job.state.scripts ?? {}
   const work = path.join(os.tmpdir(), `ggc-render-${job.id}`)
@@ -257,10 +259,22 @@ async function renderStep(deps: RunnerDeps, job: JobRow, ctx: JobContext): Promi
       const script = scripts[language]
       if (!script) throw new StepError(`Missing ${language} script`)
       const scenes = script.scenes.slice(0, clipFiles.length)
+      // The voice-over: each scene read aloud in this language. Checked against the cap before anything is paid.
+      guard(deps.providers.speechUsd * scenes.length)
+      const narration = await Promise.all(
+        scenes.map(async (scene, i) => {
+          const file = path.join(work, `narration-${language}-${i + 1}.wav`)
+          writeFileSync(file, await deps.providers.speech(scene.narration, language))
+          charge(deps.providers.speechUsd)
+          return { file, startSec: i * CLIP_SECONDS, windowSec: CLIP_SECONDS }
+        }),
+      )
       const srtFile = path.join(work, `video-${language}.srt`)
       writeFileSync(srtFile, buildSrt(scenes.map((s, i) => ({ narration: s.narration, startSec: i * CLIP_SECONDS, endSec: (i + 1) * CLIP_SECONDS }))))
       const outFile = path.join(work, `video-${language}.mp4`)
-      const joined = await deps.join({ clipFiles, srtFile, outFile, fontsDir: path.resolve(process.cwd(), 'assets/fonts') })
+      const joined = await deps.join({ clipFiles, srtFile, narration, outFile, fontsDir: path.resolve(process.cwd(), 'assets/fonts') })
+      // A video without its voice is not what the team expects to review: fail the step so it is made again.
+      if (joined.audioMixed === false) throw new StepError(`The ${language} voice-over could not be added to the video`)
 
       const base = `campaigns/${ctx.campaignId}/${job.topic_id}-${language}`
       await deps.store.put(`${base}.mp4`, new Uint8Array(readFileSync(outFile)), 'video/mp4')

@@ -1,11 +1,21 @@
 import { spawn } from 'node:child_process'
-import { rmSync } from 'node:fs'
+import { readFileSync, rmSync } from 'node:fs'
 import path from 'node:path'
 import ffmpegStatic from 'ffmpeg-static'
+import { narrationTempo, wavDurationSec } from './wav'
+
+/** One spoken line: the WAV file, when the scene starts, and how long the scene lasts. */
+export type NarrationInput = { file: string; startSec: number; windowSec: number }
+
+export type JoinResult = { subtitlesBurned: boolean; /** The voice-over is in the video. */ audioMixed: boolean }
 
 export type JoinArgs = {
   clipFiles: string[]
   srtFile?: string
+  /** The voice-over. When given, the clips' own sound (ambience and music) is kept, turned down, under the voice. */
+  narration?: NarrationInput[]
+  /** Volume of the clips' own sound under the voice, 0 to 1. */
+  backgroundVolume?: number
   outFile: string
   ffmpegPath?: string
   /** Folder holding the subtitle font. Needed on Vercel, where the system has no fonts. */
@@ -32,34 +42,89 @@ function run(ffmpeg: string, args: string[]): Promise<{ ok: boolean; stderr: str
   })
 }
 
-function buildArgs(a: JoinArgs, withSubtitles: boolean): string[] {
+type AudioPlan = { extraInputs: string[]; graph: string }
+
+/** Reads sound and length of a clip from ffmpeg's own description of it. */
+async function probeClip(ffmpeg: string, file: string): Promise<{ hasAudio: boolean; durationSec: number }> {
+  const { stderr } = await run(ffmpeg, ['-hide_banner', '-i', file])
+  const m = /Duration: (\d+):(\d+):(\d+\.\d+)/.exec(stderr)
+  if (!m) throw new Error(`Could not read the length of ${path.basename(file)}`)
+  return { hasAudio: /Audio:/.test(stderr), durationSec: Number(m[1]) * 3600 + Number(m[2]) * 60 + Number(m[3]) }
+}
+
+/**
+ * The sound plan: every clip's own sound (or silence when a clip has none) joined and turned down, with each spoken
+ * line placed at the start of its scene, sped up a little if it would not fit. Throws if a voice file cannot be read.
+ */
+async function planAudio(ffmpeg: string, a: JoinArgs): Promise<AudioPlan> {
+  const clips = await Promise.all(a.clipFiles.map((f) => probeClip(ffmpeg, f)))
+  const n = a.clipFiles.length
+  const voices = a.narration!
+  const parts: string[] = []
+  clips.forEach((c, i) => {
+    const d = c.durationSec.toFixed(3)
+    parts.push(
+      c.hasAudio
+        ? `[${i}:a]aresample=44100,aformat=channel_layouts=stereo,apad=whole_dur=${d},atrim=duration=${d},asetpts=PTS-STARTPTS[ca${i}]`
+        : `anullsrc=r=44100:cl=stereo:d=${d}[ca${i}]`,
+    )
+  })
+  parts.push(`${clips.map((_, i) => `[ca${i}]`).join('')}concat=n=${n}:v=0:a=1,volume=${a.backgroundVolume ?? 0.18}[bg]`)
+  voices.forEach((v, j) => {
+    const tempo = narrationTempo(wavDurationSec(new Uint8Array(readFileSync(v.file))), v.windowSec)
+    const delayMs = Math.round(v.startSec * 1000) + 150
+    const speed = tempo > 1.001 ? `atempo=${tempo.toFixed(3)},` : ''
+    parts.push(`[${n + j}:a]aresample=44100,aformat=channel_layouts=stereo,${speed}adelay=${delayMs}|${delayMs}[vo${j}]`)
+  })
+  parts.push(`[bg]${voices.map((_, j) => `[vo${j}]`).join('')}amix=inputs=${voices.length + 1}:duration=first:normalize=0,alimiter=limit=0.95[aout]`)
+  return { extraInputs: voices.flatMap((v) => ['-i', v.file]), graph: parts.join(';') }
+}
+
+function buildArgs(a: JoinArgs, withSubtitles: boolean, audio?: AudioPlan): string[] {
   const n = a.clipFiles.length
   const inputs = a.clipFiles.flatMap((f) => ['-i', f])
   const concat = `${a.clipFiles.map((_, i) => `[${i}:v]`).join('')}concat=n=${n}:v=1:a=0`
-  const graph = withSubtitles
+  const video = withSubtitles
     ? `${concat}[v];[v]subtitles=filename='${esc(a.srtFile!)}':fontsdir='${esc(a.fontsDir ?? DEFAULT_FONTS_DIR)}':force_style='${SUBTITLE_STYLE}'[out]`
     : `${concat}[out]`
   return [
-    '-hide_banner', '-loglevel', 'error', '-y', ...inputs,
-    '-filter_complex', graph, '-map', '[out]', '-an',
+    '-hide_banner', '-loglevel', 'error', '-y', ...inputs, ...(audio?.extraInputs ?? []),
+    '-filter_complex', audio ? `${video};${audio.graph}` : video,
+    '-map', '[out]', ...(audio ? ['-map', '[aout]', '-c:a', 'aac', '-b:a', '128k'] : ['-an']),
     '-c:v', 'libx264', '-crf', '20', '-preset', 'veryfast', '-pix_fmt', 'yuv420p', '-movflags', '+faststart',
     a.outFile,
   ]
 }
 
 /**
- * Joins clips (no audio, same size and frame rate) into one video. With an SRT the subtitles are burned in.
+ * Joins clips (same size and frame rate) into one video. With an SRT the subtitles are burned in. With a voice-over
+ * the clips' own sound is kept quietly underneath it; without one the video has no sound track.
  * If the subtitle step fails the video is still produced without them (`subtitlesBurned: false`),
  * and the caller can offer the .srt as a separate file.
  */
-export async function joinClips(a: JoinArgs): Promise<{ subtitlesBurned: boolean }> {
+export async function joinClips(a: JoinArgs): Promise<JoinResult> {
   if (a.clipFiles.length === 0) throw new Error('No clips to join')
   const ffmpeg = a.ffmpegPath ?? (ffmpegStatic as string | null)
   if (!ffmpeg) throw new Error('ffmpeg binary not found')
 
+  // With a voice-over: subtitles and sound together first, then sound alone.
+  if (a.narration && a.narration.length > 0) {
+    const audio = await planAudio(ffmpeg, a).catch(() => null)
+    if (audio) {
+      if (a.srtFile) {
+        const both = await run(ffmpeg, buildArgs(a, true, audio))
+        if (both.ok) return { subtitlesBurned: true, audioMixed: true }
+        rmSync(a.outFile, { force: true })
+      }
+      const soundOnly = await run(ffmpeg, buildArgs(a, false, audio))
+      if (soundOnly.ok) return { subtitlesBurned: false, audioMixed: true }
+      rmSync(a.outFile, { force: true })
+    }
+  }
+
   if (a.srtFile) {
     const burned = await run(ffmpeg, buildArgs(a, true))
-    if (burned.ok) return { subtitlesBurned: true }
+    if (burned.ok) return { subtitlesBurned: true, audioMixed: false }
     rmSync(a.outFile, { force: true })
   }
   const plain = await run(ffmpeg, buildArgs(a, false))
@@ -67,5 +132,5 @@ export async function joinClips(a: JoinArgs): Promise<{ subtitlesBurned: boolean
     rmSync(a.outFile, { force: true })
     throw new Error(`ffmpeg could not join the clips: ${plain.stderr.trim().split('\n').slice(-3).join(' | ')}`)
   }
-  return { subtitlesBurned: false }
+  return { subtitlesBurned: false, audioMixed: false }
 }

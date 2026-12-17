@@ -1,6 +1,7 @@
 import { estimateClip, getClip, startClip, type ClipParams, type ClipStatus } from '../ai/higgsfield'
 import { generateScript } from '../ai/claude'
 import { generateImage, type ImageData } from '../ai/nanoBanana'
+import { generateSpeech } from '../ai/speech'
 import type { Language, StrategyInput, Topic, VideoScript } from '../ai/types'
 import { signedUrl, uploadFile } from '../storage/storage'
 
@@ -10,6 +11,10 @@ export interface Providers {
   image(prompt: string, reference?: ImageData): Promise<ImageData>
   /** Estimated price of one picture in US dollars (kept on the high side). */
   imageUsd: number
+  /** Reads one scene's narration aloud and returns a WAV file. */
+  speech(text: string, language: Language): Promise<Uint8Array>
+  /** Estimated price of one narration line in US dollars (kept on the high side). */
+  speechUsd: number
   /** Stores the picture and returns a link Higgsfield can open. */
   publicUrl(filePath: string, image: ImageData): Promise<string>
   estimateClip(p: ClipParams): Promise<number>
@@ -24,6 +29,8 @@ export function liveProviders(): Providers {
     script: (topic, language, input) => generateScript(topic, language, input),
     image: (prompt, reference) => generateImage(prompt, { reference }),
     imageUsd: 0.113,
+    speech: (text) => generateSpeech(text),
+    speechUsd: 0.02,
     publicUrl: async (filePath, image) => {
       await uploadFile('videos', filePath, image.bytes, image.mimeType)
       return signedUrl('videos', filePath, 3600)

@@ -1,7 +1,7 @@
 import { mkdirSync, writeFileSync } from 'node:fs'
 import path from 'node:path'
 import type { ImageData } from '../ai/nanoBanana'
-import { CAMERA_AND_REALISM, cameraMove, HUMAN_REALISM, NEGATIVE_CONSTRAINTS, STABILITY, VISUAL_STYLE } from './style'
+import { buildClipPrompt, buildPicturePrompt } from './style'
 import type { Language, StrategyInput, Topic, VideoScript } from '../ai/types'
 import { checkSpend } from '../jobs/budget'
 import { joinClips } from '../media/join'
@@ -89,7 +89,7 @@ export async function runPipeline(
         : i > 0
           ? 'Same person and style as the reference image. '
           : ''
-      const prompt = `${intro}${visuals[i]}. Photograph, vertical 9:16, full frame with no empty space. ${VISUAL_STYLE} ${HUMAN_REALISM} ${NEGATIVE_CONSTRAINTS}`
+      const prompt = buildPicturePrompt(visuals[i], intro)
       const reference = opts.avatar ?? (i > 0 ? pictures[0] : undefined)
       const image = await providers.image(prompt, reference)
       spend(`picture ${i + 1}`, providers.imageUsd)
@@ -102,7 +102,8 @@ export async function runPipeline(
     const params = await Promise.all(
       pictures.map(async (image, i) => ({
         imageUrl: await providers.publicUrl(`pipeline/${slug}/picture-${i + 1}.${extensionOf(image.mimeType)}`, image),
-        prompt: `${visuals[i]}. Camera: ${cameraMove(i)}, one continuous shot, gentle natural movement. ${VISUAL_STYLE} ${CAMERA_AND_REALISM} ${HUMAN_REALISM} ${NEGATIVE_CONSTRAINTS} ${STABILITY}`,
+        prompt: buildClipPrompt(visuals[i], i),
+        generateAudio: true, // background ambience and music only; the voice-over is added below
         durationSec,
         resolution,
         idempotencyKey: crypto.randomUUID(),
@@ -136,19 +137,29 @@ export async function runPipeline(
     const failure = results.find((r): r is PromiseRejectedResult => r.status === 'rejected')
     if (failure) throw failure.reason
 
-    // 5. One video and one subtitle file per language.
+    // 5. One voice-over, one subtitle file and one video per language.
     const clipFiles = pictures.map((_, i) => path.join(opts.outDir, `clip-${i + 1}.mp4`))
     for (const language of opts.languages) {
       const script = scripts[language]!
+      const scenes = script.scenes.slice(0, clipFiles.length)
+      guard(providers.speechUsd * scenes.length, `the ${language} voice-over`)
+      log(`reading the ${language} script aloud`)
+      const narration = await Promise.all(
+        scenes.map(async (scene, i) => {
+          const wav = await providers.speech(scene.narration, language)
+          spend(`voice ${language} ${i + 1}`, providers.speechUsd)
+          return { file: write(`narration-${language}-${i + 1}.wav`, wav), startSec: i * durationSec, windowSec: durationSec }
+        }),
+      )
       const srt = write(
         `video-${language}.srt`,
-        buildSrt(script.scenes.map((s, i) => ({ narration: s.narration, startSec: i * durationSec, endSec: (i + 1) * durationSec }))),
+        buildSrt(scenes.map((s, i) => ({ narration: s.narration, startSec: i * durationSec, endSec: (i + 1) * durationSec }))),
       )
       const outFile = path.join(opts.outDir, `video-${language}.mp4`)
-      const joined = await joinClips({ clipFiles, srtFile: srt, outFile, fontsDir: opts.fontsDir })
+      const joined = await joinClips({ clipFiles, srtFile: srt, narration, outFile, fontsDir: opts.fontsDir })
       files.push(outFile)
       subtitlesBurned[language] = joined.subtitlesBurned
-      log(`video-${language}.mp4 ready (subtitles ${joined.subtitlesBurned ? 'burned in' : 'separate file only'})`)
+      log(`video-${language}.mp4 ready (subtitles ${joined.subtitlesBurned ? 'burned in' : 'separate file only'}, voice-over ${joined.audioMixed ? 'mixed in' : 'NOT added'})`)
     }
   } finally {
     const totalUsd = Math.round(spent * 1000) / 1000

@@ -28,3 +28,14 @@ const CAMERA_MOVES = [
   'a slow push-in with a gentle focus shift to the subject',
 ]
 export const cameraMove = (sceneIndex: number) => CAMERA_MOVES[sceneIndex % CAMERA_MOVES.length]
+
+/** What the clips should sound like: only the place and a quiet music bed. The voice-over is added separately. */
+export const AUDIO_DIRECTION = 'Soft ambient sound of the place and subtle, low background music only. No speech, no voices, no dialogue.'
+
+/** The prompt for the still picture of one scene. `intro` is the reference-picture sentence, when there is one. */
+export const buildPicturePrompt = (visual: string, intro = '') =>
+  `${intro}${visual}. Photograph, vertical 9:16, full frame with no empty space. ${VISUAL_STYLE} ${HUMAN_REALISM} ${NEGATIVE_CONSTRAINTS}`
+
+/** The prompt for the clip of one scene. The movement comes first, because the picture already fixes the look. */
+export const buildClipPrompt = (visual: string, sceneIndex: number) =>
+  `${visual}. Camera: ${cameraMove(sceneIndex)}, one continuous shot, gentle natural movement. ${AUDIO_DIRECTION} ${VISUAL_STYLE} ${CAMERA_AND_REALISM} ${HUMAN_REALISM} ${NEGATIVE_CONSTRAINTS} ${STABILITY}`

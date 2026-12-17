@@ -46,7 +46,7 @@ function world(opts: { providers?: Providers; capUsd?: number; campaignSpentUsd?
       log.joins++
       const { writeFileSync } = await import('node:fs')
       writeFileSync(outFile, 'fake mp4')
-      return { subtitlesBurned: true }
+      return { subtitlesBurned: true, audioMixed: true }
     }),
     now: () => Date.now(),
   }
@@ -93,6 +93,69 @@ describe('advanceOneJob', () => {
     expect(w.videos.es.file_path).toContain('camp1')
     expect(w.videos.en.file_path).not.toBe(w.videos.es.file_path)
     expect(w.job.spent_usd).toBeCloseTo(0.36 + 3 * 1.5, 5)
+  })
+
+  test('the live runner builds its picture and clip prompts from the shared style and asks for background sound only', async () => {
+    const images: string[] = []
+    const clips: { prompt: string; generateAudio?: boolean }[] = []
+    const base = stubProviders({ imageUsd: 0, clipUsd: 1 })
+    const w = world({
+      providers: {
+        ...base,
+        image: (prompt, ref) => (images.push(prompt), base.image(prompt, ref)),
+        startClip: (p) => (clips.push(p), base.startClip(p)),
+      },
+    })
+    await drain(w)
+    expect(images).toHaveLength(3)
+    for (const prompt of images) {
+      expect(prompt).toMatch(/anamorphic depth/i)
+      expect(prompt).toMatch(/natural faces and hands/i)
+      expect(prompt).toMatch(/no robots/i)
+    }
+    expect(clips).toHaveLength(3)
+    expect(clips[0].prompt).toMatch(/slow dolly-in/i)
+    expect(clips[1].prompt).toMatch(/lateral tracking/i)
+    expect(clips[2].prompt).toMatch(/push-in/i)
+    for (const c of clips) {
+      expect(c.generateAudio).toBe(true)
+      expect(c.prompt).toMatch(/no speech/i)
+      expect(c.prompt).toMatch(/no flickering/i)
+    }
+  })
+
+  test('the render step reads every scene aloud in its own language, pays for it, and gives the voice files to the join', async () => {
+    const spoken: [string, string][] = []
+    const joins: { narration?: { file: string; startSec: number; windowSec: number }[] }[] = []
+    const base = stubProviders({ imageUsd: 0.12, clipUsd: 1.5, speechUsd: 0.02 })
+    const w = world({
+      providers: { ...base, speech: (text, language) => (spoken.push([language, text]), base.speech(text, language)) },
+      join: async (args) => {
+        joins.push(args)
+        const { writeFileSync } = await import('node:fs')
+        writeFileSync(args.outFile, 'fake mp4')
+        return { subtitlesBurned: true, audioMixed: true }
+      },
+    })
+    await drain(w)
+    expect(w.job.status).toBe('done')
+    expect(spoken).toHaveLength(6)
+    expect(spoken.filter(([l]) => l === 'es')).toHaveLength(3)
+    expect(joins).toHaveLength(2)
+    for (const j of joins) {
+      expect(j.narration).toHaveLength(3)
+      expect(j.narration!.map((n) => n.startSec)).toEqual([0, 5, 10])
+      expect(j.narration!.every((n) => n.windowSec === 5)).toBe(true)
+    }
+    expect(w.job.spent_usd).toBeCloseTo(0.36 + 4.5 + 0.12, 5)
+  })
+
+  test('a spending cap that cannot cover the voice blocks the render and fails the videos with the cap message', async () => {
+    const w = world({ capUsd: 4.9, providers: stubProviders({ imageUsd: 0.12, clipUsd: 1.5, speechUsd: 0.02 }) })
+    const results = await drain(w)
+    expect(results).toContain('blocked')
+    expect(w.videos.en.status).toBe('failed')
+    expect(w.videos.en.fail_reason).toMatch(/spending limit/i)
   })
 
   test('clips are started once and polled on later runs, not restarted', async () => {

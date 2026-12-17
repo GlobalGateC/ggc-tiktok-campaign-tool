@@ -1,3 +1,4 @@
+import { pcmToWav } from '../media/wav'
 import { execFileSync } from 'node:child_process'
 import ffmpegStatic from 'ffmpeg-static'
 import type { Providers } from '../pipeline/providers'
@@ -24,6 +25,7 @@ const SCRIPTS: Record<Language, Pick<VideoScript, 'hook' | 'caption' | 'hashtags
 export type StubOptions = {
   imageUsd?: number
   clipUsd?: number
+  speechUsd?: number
   /** 1-based number of the clip that should fail, for testing. */
   failClip?: number
 }
@@ -48,6 +50,9 @@ export function stubProviders(o: StubOptions = {}): Providers {
       mimeType: 'image/jpeg',
     }),
     imageUsd: o.imageUsd ?? 0,
+    // Silent audio about as long as a person would take to read the text, so timing logic is exercised.
+    speech: async (text) => pcmToWav(new Uint8Array(Math.round(24000 * 2 * Math.max(1, text.split(/\s+/).length * 0.3))), 24000),
+    speechUsd: o.speechUsd ?? 0,
     publicUrl: async (filePath) => `stub://${filePath}`,
     estimateClip: async () => o.clipUsd ?? 0,
     startClip: async () => {

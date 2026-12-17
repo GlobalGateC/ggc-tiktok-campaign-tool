@@ -69,3 +69,57 @@ describe('joinClips', () => {
     await expect(joinClips({ clipFiles: [], outFile: path.join(DIR, 'x.mp4') })).rejects.toThrow(/no clips/i)
   })
 })
+
+describe('joinClips with a voice-over', () => {
+  const clipWithSound = (n: number) => path.join(DIR, `clip-sound-${n}.mp4`)
+  const voice = (n: number, seconds: number) => path.join(DIR, `voice-${n}.wav`)
+  const hasAudio = (file: string) => /Audio:/.test(spawnSync(FF, ['-hide_banner', '-i', file], { encoding: 'utf8' }).stderr)
+
+  beforeAll(() => {
+    for (const n of [1, 2, 3]) {
+      execFileSync(FF, ['-hide_banner', '-loglevel', 'error', '-y', '-f', 'lavfi', '-i', 'testsrc=size=720x1280:rate=24:duration=2', '-f', 'lavfi', '-i', 'sine=frequency=220:duration=2', '-pix_fmt', 'yuv420p', '-c:v', 'libx264', '-c:a', 'aac', '-shortest', clipWithSound(n)])
+      execFileSync(FF, ['-hide_banner', '-loglevel', 'error', '-y', '-f', 'lavfi', '-i', `sine=frequency=${440 + n * 100}:duration=1.5`, '-ar', '24000', '-ac', '1', voice(n, 1.5)])
+    }
+  }, 60_000)
+
+  const narration = () => [1, 2, 3].map((n) => ({ file: voice(n, 1.5), startSec: (n - 1) * 2, windowSec: 2 }))
+
+  test('clips with their own sound plus a voice-over give a video with an audio track and the same length', async () => {
+    const out = path.join(DIR, 'with-voice.mp4')
+    const r = await joinClips({ clipFiles: [1, 2, 3].map(clipWithSound), narration: narration(), outFile: out })
+    expect(r.audioMixed).toBe(true)
+    expect(hasAudio(out)).toBe(true)
+    expect(durationOf(out)).toBeGreaterThan(5.8)
+    expect(durationOf(out)).toBeLessThan(6.4)
+  }, 90_000)
+
+  test('clips with no sound at all still get the voice-over', async () => {
+    const out = path.join(DIR, 'voice-on-silent-clips.mp4')
+    const r = await joinClips({ clipFiles: [clip(1), clip(2), clip(3)], narration: narration(), outFile: out })
+    expect(r.audioMixed).toBe(true)
+    expect(hasAudio(out)).toBe(true)
+    expect(durationOf(out)).toBeGreaterThan(5.8)
+  }, 90_000)
+
+  test('the voice-over and the burned-in subtitles work together', async () => {
+    const out = path.join(DIR, 'voice-and-subs.mp4')
+    const r = await joinClips({ clipFiles: [1, 2, 3].map(clipWithSound), narration: narration(), srtFile: path.join(DIR, 'subs.srt'), outFile: out })
+    expect(r.subtitlesBurned).toBe(true)
+    expect(r.audioMixed).toBe(true)
+    expect(hasAudio(out)).toBe(true)
+  }, 90_000)
+
+  test('without a voice-over and without clip sound there is no audio track, as before', async () => {
+    const out = path.join(DIR, 'no-audio.mp4')
+    const r = await joinClips({ clipFiles: [clip(1), clip(2), clip(3)], outFile: out })
+    expect(r.audioMixed).toBe(false)
+    expect(hasAudio(out)).toBe(false)
+  }, 60_000)
+
+  test('if the voice file is missing the video is still produced, without the voice', async () => {
+    const out = path.join(DIR, 'missing-voice.mp4')
+    const r = await joinClips({ clipFiles: [1, 2, 3].map(clipWithSound), narration: [{ file: path.join(DIR, 'nope.wav'), startSec: 0, windowSec: 2 }], outFile: out })
+    expect(r.audioMixed).toBe(false)
+    expect(existsSync(out)).toBe(true)
+  }, 90_000)
+})
