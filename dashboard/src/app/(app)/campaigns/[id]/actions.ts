@@ -11,6 +11,8 @@ import type { Language, Objective } from '@/lib/ai/types'
 import { planPicks } from '@/lib/jobs/plan'
 import { campaignInput, writeScripts } from '@/lib/scripts/writeScripts'
 import { canManageTeam } from '@/lib/auth/team'
+import { runDeleteCampaign } from '@/lib/jobs/deleteCampaign'
+import { liveDeleteDeps } from '@/lib/jobs/liveDelete'
 
 export type SplitState = { error?: string; ok?: string } | undefined
 
@@ -128,4 +130,14 @@ export async function reopenCampaign(campaignId: string): Promise<SplitState> {
   if (error) return { error: 'Could not reopen the campaign. Try again.' }
   revalidatePath(`/campaigns/${campaignId}`)
   return { ok: 'Campaign reopened.' }
+}
+
+/** Deletes a campaign for good, with its topics, videos, jobs and stored files. Administrators only. */
+export async function deleteCampaign(campaignId: string, typedName: string): Promise<SplitState> {
+  const user = await requireUser()
+  if (!canManageTeam(user)) return { error: 'Only administrators can delete a campaign.' }
+  const result = await runDeleteCampaign(liveDeleteDeps(), campaignId, typedName)
+  if (!result.ok) return { error: result.error }
+  revalidatePath('/campaigns')
+  redirect('/campaigns?deleted=1')
 }

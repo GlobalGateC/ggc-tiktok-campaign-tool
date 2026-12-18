@@ -12,8 +12,9 @@ const LANGUAGE: Record<string, string> = { en: 'English', es: 'Spanish' }
 
 const primaryButton = 'inline-block rounded-[3px] bg-ink px-5 py-3 font-medium text-sheet transition-colors hover:bg-[#1d3556]'
 
-export default async function CampaignsPage() {
+export default async function CampaignsPage({ searchParams }: { searchParams: Promise<{ deleted?: string }> }) {
   await requireUser()
+  const { deleted } = await searchParams
   const { data: campaigns, error } = await adminClient().from('campaigns').select('*').order('created_at', { ascending: false })
   if (error) throw new Error('Could not load the campaigns')
 
@@ -27,6 +28,8 @@ export default async function CampaignsPage() {
           </Link>
         )}
       </div>
+
+      {deleted === '1' && <p role="status" className="mt-6 max-w-prose border-l-4 border-stamp pl-3 text-stamp">Campaign deleted.</p>}
 
       {campaigns.length === 0 ? (
         <div className="mt-12 max-w-xl border-t-2 border-ink pt-8">

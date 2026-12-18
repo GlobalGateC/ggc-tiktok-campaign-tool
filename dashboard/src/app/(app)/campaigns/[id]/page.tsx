@@ -6,6 +6,8 @@ import { suggestSplit } from '@/lib/campaign/budgetSplit'
 import { CampaignTabs } from './CampaignTabs'
 import { BudgetSplitForm } from './BudgetSplitForm'
 import { EndCampaign } from './EndCampaign'
+import { DeleteCampaign } from './DeleteCampaign'
+import { deleteSummary } from '@/lib/jobs/liveDelete'
 import { canManageTeam } from '@/lib/auth/team'
 import { deleteDate, filesDue } from '@/lib/jobs/retention'
 
@@ -30,6 +32,8 @@ export default async function CampaignPage({ params }: { params: Promise<{ id: s
   const endedAt = c.ended_at as string | null
   const due = filesDue([{ id, endedAt }], new Date(), retentionDays)
   const shortDate = (d: Date) => d.toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric' })
+
+  const summary = canManageTeam(user) ? await deleteSummary(id) : null
 
   return (
     <div className="max-w-4xl">
@@ -71,6 +75,14 @@ export default async function CampaignPage({ params }: { params: Promise<{ id: s
         )}
         {canManageTeam(user) && <EndCampaign campaignId={id} ended={Boolean(endedAt)} retentionDays={retentionDays} />}
       </section>
+
+      {summary && (
+        <section aria-labelledby="deleting" className="mt-14 border-t-2 border-ink pt-6">
+          <h2 id="deleting" className="font-display text-2xl font-bold">Deleting the campaign</h2>
+          <p className="mb-4 mt-2 max-w-prose text-steel">Removes the campaign, its topics, scripts, videos and stored files right away. Use End campaign instead if you only want the files cleared after {retentionDays} days.</p>
+          <DeleteCampaign campaignId={id} name={c.name} {...summary} />
+        </section>
+      )}
     </div>
   )
 }
