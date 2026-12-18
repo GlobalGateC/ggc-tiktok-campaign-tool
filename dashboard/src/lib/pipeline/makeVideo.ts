@@ -5,6 +5,7 @@ import { buildClipPrompt, buildPicturePrompt } from './style'
 import type { Language, StrategyInput, Topic, VideoScript } from '../ai/types'
 import { checkSpend } from '../jobs/budget'
 import { brandFiles } from '../media/brand'
+import { readScenesAloud } from './readAloud'
 import { joinClips } from '../media/join'
 import { buildSrt } from '../media/srt'
 import type { Providers } from './providers'
@@ -144,15 +145,11 @@ export async function runPipeline(
     for (const language of opts.languages) {
       const script = scripts[language]!
       const scenes = script.scenes.slice(0, clipFiles.length)
-      guard(providers.speechUsd * scenes.length, `the ${language} voice-over`)
+      guard(providers.speechUsd * (scenes.length + 1), `the ${language} voice-over`)
       log(`reading the ${language} script aloud`)
-      const narration = await Promise.all(
-        scenes.map(async (scene, i) => {
-          const wav = await providers.speech(scene.narration, language)
-          spend(`voice ${language} ${i + 1}`, providers.speechUsd)
-          return { file: write(`narration-${language}-${i + 1}.wav`, wav), startSec: i * durationSec, windowSec: durationSec }
-        }),
-      )
+      const read = await readScenesAloud(providers.speech, scenes.map((s) => s.narration), language)
+      spend(`voice ${language}`, providers.speechUsd * read.calls)
+      const narration = read.wavs.map((wav, i) => ({ file: write(`narration-${language}-${i + 1}.wav`, wav), startSec: i * durationSec, windowSec: durationSec }))
       const srt = write(
         `video-${language}.srt`,
         buildSrt(scenes.map((s, i) => ({ narration: s.narration, startSec: i * durationSec, endSec: (i + 1) * durationSec }))),

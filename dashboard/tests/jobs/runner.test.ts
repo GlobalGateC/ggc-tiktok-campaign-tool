@@ -173,7 +173,7 @@ describe('advanceOneJob', () => {
     }
   })
 
-  test('the render step reads every scene aloud in its own language, pays for it, and gives the voice files to the join', async () => {
+  test('the render step reads the whole script aloud in one call per language, pays for it, and gives one voice piece per scene to the join', async () => {
     const spoken: [string, string][] = []
     const joins: { narration?: { file: string; startSec: number; windowSec: number }[] }[] = []
     const base = stubProviders({ imageUsd: 0.12, clipUsd: 1.5, speechUsd: 0.02 })
@@ -188,15 +188,34 @@ describe('advanceOneJob', () => {
     })
     await drain(w)
     expect(w.job.status).toBe('done')
-    expect(spoken).toHaveLength(2 * N)
-    expect(spoken.filter(([l]) => l === 'es')).toHaveLength(N)
+    expect(spoken).toHaveLength(2)
+    expect(spoken.filter(([l]) => l === 'es')).toHaveLength(1)
     expect(joins).toHaveLength(2)
     for (const j of joins) {
       expect(j.narration).toHaveLength(N)
       expect(j.narration!.map((n) => n.startSec)).toEqual(Array.from({ length: N }, (_, i) => i * 5))
       expect(j.narration!.every((n) => n.windowSec === 5)).toBe(true)
     }
-    expect(w.job.spent_usd).toBeCloseTo(N * 0.12 + N * 1.5 + 2 * N * 0.02, 5)
+    expect(w.job.spent_usd).toBeCloseTo(N * 0.12 + N * 1.5 + 2 * 0.02, 5)
+  })
+
+  test('when the whole-script voice cannot be cut at its pauses, each scene is read on its own and paid for', async () => {
+    const spoken: string[] = []
+    const base = stubProviders({ imageUsd: 0.12, clipUsd: 1.5, speechUsd: 0.02 })
+    const { pcmToWav } = await import('@/lib/media/wav')
+    const oneLongTone = pcmToWav(new Uint8Array(Int16Array.from({ length: 24000 * 6 }, (_, i) => Math.round(2000 * Math.sin(i / 20))).buffer), 24000)
+    const w = world({
+      providers: { ...base, speech: async (text) => (spoken.push(text), oneLongTone) },
+      join: async (args) => {
+        const { writeFileSync } = await import('node:fs')
+        writeFileSync(args.outFile, 'fake mp4')
+        return { subtitlesBurned: true, audioMixed: true }
+      },
+    })
+    await drain(w)
+    expect(w.job.status).toBe('done')
+    expect(spoken).toHaveLength(2 * (N + 1))
+    expect(w.job.spent_usd).toBeCloseTo(N * 0.12 + N * 1.5 + 2 * (N + 1) * 0.02, 5)
   })
 
   test('a spending cap that cannot cover the voice blocks the render and fails the videos with the cap message', async () => {

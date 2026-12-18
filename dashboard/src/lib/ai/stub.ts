@@ -50,8 +50,18 @@ export function stubProviders(o: StubOptions = {}): Providers {
       mimeType: 'image/jpeg',
     }),
     imageUsd: o.imageUsd ?? 0,
-    // Silent audio about as long as a person would take to read the text, so timing logic is exercised.
-    speech: async (text) => pcmToWav(new Uint8Array(Math.round(24000 * 2 * Math.max(1, text.split(/\s+/).length * 0.3))), 24000),
+    // A soft tone about as long as a person would take to read each sentence, with a short pause between sentences,
+    // so the timing logic and the cutting of a whole script at its pauses are exercised.
+    speech: async (text) => {
+      const rate = 24000
+      const burst = (sec: number) => Int16Array.from({ length: Math.round(sec * rate) }, (_, i) => Math.round(2000 * Math.sin((2 * Math.PI * 180 * i) / rate)))
+      const gap = new Int16Array(Math.round(0.4 * rate))
+      const parts = text.split(/(?<=[.!?])\s+/).filter(Boolean).flatMap((sentence, i) => [...(i > 0 ? [gap] : []), burst(Math.max(1, sentence.split(/\s+/).length * 0.3))])
+      const all = new Int16Array(parts.reduce((n, x) => n + x.length, 0))
+      let at = 0
+      for (const x of parts) (all.set(x, at), (at += x.length))
+      return pcmToWav(new Uint8Array(all.buffer), rate)
+    },
     speechUsd: o.speechUsd ?? 0,
     publicUrl: async (filePath) => `stub://${filePath}`,
     estimateClip: async () => o.clipUsd ?? 0,

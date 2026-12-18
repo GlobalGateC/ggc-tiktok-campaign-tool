@@ -6,6 +6,7 @@ import type { ImageData } from '../ai/nanoBanana'
 import { ClipError } from '../ai/higgsfield'
 import type { JoinArgs } from '../media/join'
 import { brandFiles } from '../media/brand'
+import { readScenesAloud } from '../pipeline/readAloud'
 import { buildSrt } from '../media/srt'
 import { buildClipPrompt, buildPicturePrompt } from '../pipeline/style'
 import { SCENE_COUNT, SCENE_SECONDS } from '../pipeline/length'
@@ -269,16 +270,16 @@ async function renderStep(deps: RunnerDeps, job: JobRow, ctx: JobContext, guard:
       const script = scripts[language]
       if (!script) throw new StepError(`Missing ${language} script`)
       const scenes = script.scenes.slice(0, clipFiles.length)
-      // The voice-over: each scene read aloud in this language. Checked against the cap before anything is paid.
-      guard(deps.providers.speechUsd * scenes.length)
-      const narration = await Promise.all(
-        scenes.map(async (scene, i) => {
-          const file = path.join(work, `narration-${language}-${i + 1}.wav`)
-          writeFileSync(file, await deps.providers.speech(scene.narration, language))
-          charge(deps.providers.speechUsd)
-          return { file, startSec: i * CLIP_SECONDS, windowSec: CLIP_SECONDS }
-        }),
-      )
+      // The voice-over: the whole script read aloud in one go (one steady voice), cut into one piece per scene.
+      // Checked against the cap before anything is paid, for the worst case (the whole script, then every line again).
+      guard(deps.providers.speechUsd * (scenes.length + 1))
+      const read = await readScenesAloud(deps.providers.speech, scenes.map((s) => s.narration), language)
+      charge(deps.providers.speechUsd * read.calls)
+      const narration = read.wavs.map((wav, i) => {
+        const file = path.join(work, `narration-${language}-${i + 1}.wav`)
+        writeFileSync(file, wav)
+        return { file, startSec: i * CLIP_SECONDS, windowSec: CLIP_SECONDS }
+      })
       const srtFile = path.join(work, `video-${language}.srt`)
       writeFileSync(srtFile, buildSrt(scenes.map((s, i) => ({ narration: s.narration, startSec: i * CLIP_SECONDS, endSec: (i + 1) * CLIP_SECONDS }))))
       const outFile = path.join(work, `video-${language}.mp4`)

@@ -122,15 +122,15 @@ describe('runPipeline', () => {
     for (const prompt of [...pictures, ...clips]) expect(prompt).toMatch(/natural faces and hands/i)
   }, 120_000)
 
-  test('every scene of every language is read aloud once, in that language, and paid for', async () => {
+  test('the whole script of every language is read aloud in one call, in that language, and paid for', async () => {
     const spoken: [string, string][] = []
     const p = stubProviders({ speechUsd: 0.02 })
     const r = await runPipeline(base, { ...p, speech: (text, language) => (spoken.push([language, text]), p.speech(text, language)) })
-    expect(spoken).toHaveLength(2 * N)
-    expect(spoken.filter(([l]) => l === 'es')).toHaveLength(N)
+    expect(spoken).toHaveLength(2)
+    expect(spoken.filter(([l]) => l === 'es')).toHaveLength(1)
     expect(spoken.some(([l, t]) => l === 'es' && t.includes('Núñez'))).toBe(true)
-    expect(r.costs.filter((c) => /voice/i.test(c.item))).toHaveLength(2 * N)
-    expect(r.totalUsd).toBeCloseTo(2 * N * 0.02, 5)
+    expect(r.costs.filter((c) => /voice/i.test(c.item))).toHaveLength(2)
+    expect(r.totalUsd).toBeCloseTo(2 * 0.02, 5)
     for (const f of ['narration-en-1.wav', `narration-en-${N}.wav`, 'narration-es-1.wav', `narration-es-${N}.wav`]) expect(existsSync(path.join(OUT, f)), f).toBe(true)
   }, 120_000)
 
@@ -159,11 +159,11 @@ describe('runPipeline', () => {
     await expect(runPipeline({ ...base, maxUsd: N * 1.1 + 1 }, p)).rejects.toThrow(/Spending cap reached/)
   }, 120_000)
 
-  test('costs add up: a picture and a clip per scene, and a voice line per scene per language', async () => {
+  test('costs add up: a picture and a clip per scene, and one voice call per language', async () => {
     const r = await runPipeline(base, stubProviders({ imageUsd: 0.1, clipUsd: 1, speechUsd: 0.05 }))
-    expect(r.totalUsd).toBeCloseTo(N * (0.1 + 1 + 2 * 0.05), 5)
+    expect(r.totalUsd).toBeCloseTo(N * (0.1 + 1) + 2 * 0.05, 5)
     const saved = JSON.parse(readFileSync(path.join(OUT, 'cost.json'), 'utf8'))
-    expect(saved.lines).toHaveLength(4 * N)
+    expect(saved.lines).toHaveLength(2 * N + 2)
   }, 120_000)
 
   test('stops before starting any clip when the estimate would pass the cap', async () => {
