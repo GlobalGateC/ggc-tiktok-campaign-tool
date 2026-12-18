@@ -282,7 +282,7 @@ async function renderStep(deps: RunnerDeps, job: JobRow, ctx: JobContext, guard:
       const srtFile = path.join(work, `video-${language}.srt`)
       writeFileSync(srtFile, buildSrt(scenes.map((s, i) => ({ narration: s.narration, startSec: i * CLIP_SECONDS, endSec: (i + 1) * CLIP_SECONDS }))))
       const outFile = path.join(work, `video-${language}.mp4`)
-      const joined = await deps.join({ clipFiles, srtFile, narration, outFile, fontsDir: path.resolve(process.cwd(), 'assets/fonts'), ...brandFiles() })
+      const joined = await deps.join({ clipFiles, srtFile, narration, outFile, fontsDir: path.resolve(process.cwd(), 'assets/fonts'), ...brandFiles(undefined, job.topic_id) })
       // A video without its voice is not what the team expects to review: fail the step so it is made again.
       if (joined.audioMixed === false) throw new StepError(`The ${language} voice-over could not be added to the video`)
 

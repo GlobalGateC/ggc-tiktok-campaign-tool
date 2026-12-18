@@ -190,3 +190,47 @@ describe('joinClips with the banner and the end card', () => {
     expect(raw[2]).toBeLessThan(60)
   }, 120_000)
 })
+
+describe('joinClips with background music', () => {
+  const banner = path.resolve(__dirname, '../../assets/banner.png')
+  const endCard = path.join(DIR, 'endtag.png')
+  const clipWithSound = (n: number) => path.join(DIR, `clip-sound-${n}.mp4`)
+  const music = path.join(DIR, 'music.wav')
+  const narration = () => [1, 2, 3].map((n) => ({ file: path.join(DIR, `voice-${n}.wav`), startSec: (n - 1) * 2, windowSec: 2 }))
+  const meanDb = (file: string, from: number, len: number) => {
+    const r = spawnSync(FF, ['-hide_banner', '-ss', String(from), '-t', String(len), '-i', file, '-vn', '-af', 'volumedetect', '-f', 'null', '-'], { encoding: 'utf8' })
+    return Number(/mean_volume: (-?[\d.]+) dB/.exec(r.stderr)?.[1] ?? -100)
+  }
+
+  beforeAll(() => {
+    // 12 seconds, longer than the 10 second video (6 s of clips + 4 s end card).
+    execFileSync(FF, ['-hide_banner', '-loglevel', 'error', '-y', '-f', 'lavfi', '-i', 'sine=frequency=330:duration=12', '-ar', '44100', '-ac', '2', music])
+  })
+
+  test('the music keeps playing under the end card instead of silence', async () => {
+    const without = path.join(DIR, 'endcard-nomusic.mp4')
+    const withMusic = path.join(DIR, 'endcard-music.mp4')
+    const base = { clipFiles: [1, 2, 3].map(clipWithSound), narration: narration(), bannerFile: banner, endCardFile: endCard }
+    await joinClips({ ...base, outFile: without })
+    await joinClips({ ...base, musicFile: music, outFile: withMusic })
+    expect(meanDb(without, 6.3, 1.5)).toBeLessThan(-80)
+    expect(meanDb(withMusic, 6.3, 1.5)).toBeGreaterThan(-45)
+    expect(durationOf(withMusic)).toBeGreaterThan(9.8)
+    expect(durationOf(withMusic)).toBeLessThan(10.3)
+  }, 120_000)
+
+  test('the music fades out at the very end', async () => {
+    const out = path.join(DIR, 'music-fade.mp4')
+    await joinClips({ clipFiles: [1, 2, 3].map(clipWithSound), narration: narration(), bannerFile: banner, endCardFile: endCard, musicFile: music, outFile: out })
+    expect(meanDb(out, 9.7, 0.3)).toBeLessThan(meanDb(out, 7, 0.3) - 6)
+  }, 120_000)
+
+  test('an unreadable music file does not cost the video its voice', async () => {
+    const bad = path.join(DIR, 'bad-music.mp3')
+    writeFileSync(bad, 'this is not audio')
+    const out = path.join(DIR, 'music-bad.mp4')
+    const r = await joinClips({ clipFiles: [1, 2, 3].map(clipWithSound), narration: narration(), musicFile: bad, outFile: out })
+    expect(r.audioMixed).toBe(true)
+    expect(existsSync(out)).toBe(true)
+  }, 120_000)
+})

@@ -26,6 +26,8 @@ export type JoinArgs = {
   endCardFile?: string
   /** How long the end card stays on screen. */
   endCardSec?: number
+  /** Background music for the whole video, end card included. It dips while someone speaks and fades out at the end. */
+  musicFile?: string
 }
 
 /** Seconds the end card stays on screen unless told otherwise. */
@@ -33,6 +35,9 @@ export const END_CARD_SECONDS = 4
 
 /** The clips' sound fades out over this long at the end of the last scene, so it does not stop dead at the end card. */
 const FADE_OUT_SECONDS = 1.5
+
+/** The music fades out over this long at the very end of the video. */
+const MUSIC_FADE_OUT_SECONDS = 1.75
 
 /** The clips' own sound (ambience and the energetic music) under the voice. 0.18 was too quiet to notice. */
 export const DEFAULT_BACKGROUND_VOLUME = 0.4
@@ -95,8 +100,24 @@ async function planAudio(ffmpeg: string, a: JoinArgs): Promise<AudioPlan> {
     const speed = tempo > 1.001 ? `atempo=${tempo.toFixed(3)},` : ''
     parts.push(`[${n + j}:a]aresample=44100,aformat=channel_layouts=stereo,${speed}adelay=${delayMs}|${delayMs}[vo${j}]`)
   })
-  parts.push(`[bg]${voices.map((_, j) => `[vo${j}]`).join('')}amix=inputs=${voices.length + 1}:duration=first:normalize=0,alimiter=limit=0.95[aout]`)
-  return { extraInputs: voices.flatMap((v) => ['-i', v.file]), graph: parts.join(';'), inputCount: n + voices.length }
+  const speech = `[bg]${voices.map((_, j) => `[vo${j}]`).join('')}amix=inputs=${voices.length + 1}:duration=first:normalize=0`
+  const extraInputs = voices.flatMap((v) => ['-i', v.file])
+  if (!a.musicFile) {
+    parts.push(`${speech},alimiter=limit=0.95[aout]`)
+    return { extraInputs, graph: parts.join(';'), inputCount: n + voices.length }
+  }
+  // Music under everything: lowered while the voice or the clips' sound is there (tuned by ear), full under the silent end card.
+  const videoSec = totalSec + (a.endCardFile ? (a.endCardSec ?? END_CARD_SECONDS) : 0)
+  const musicIdx = n + voices.length
+  parts.push(`${speech}[sp]`)
+  parts.push(`[sp]asplit[sp1][sp2]`)
+  parts.push(
+    `[${musicIdx}:a]aresample=44100,aformat=channel_layouts=stereo,apad=whole_dur=${videoSec.toFixed(3)},atrim=duration=${videoSec.toFixed(3)},asetpts=PTS-STARTPTS,` +
+      `afade=t=out:st=${Math.max(0, videoSec - MUSIC_FADE_OUT_SECONDS).toFixed(3)}:d=${MUSIC_FADE_OUT_SECONDS}[mus]`,
+  )
+  parts.push(`[mus][sp1]sidechaincompress=threshold=0.02:ratio=6:attack=15:release=400:makeup=1[duck]`)
+  parts.push(`[sp2][duck]amix=inputs=2:duration=first:normalize=0,alimiter=limit=0.95[aout]`)
+  return { extraInputs: [...extraInputs, '-i', a.musicFile], graph: parts.join(';'), inputCount: musicIdx + 1 }
 }
 
 function buildArgs(a: JoinArgs, withSubtitles: boolean, audio?: AudioPlan, fps = 24): string[] {
@@ -157,17 +178,19 @@ export async function joinClips(a: JoinArgs): Promise<JoinResult> {
   const fps = (await probeClip(ffmpeg, a.clipFiles[0]).catch(() => null))?.fps ?? 24
 
   // With a voice-over: subtitles and sound together first, then sound alone.
+  // If the music cannot be mixed in (a damaged file), the same video is tried again without it, so the voice is never lost.
   if (a.narration && a.narration.length > 0) {
-    const audio = await planAudio(ffmpeg, a).catch(() => null)
-    if (audio) {
-      if (a.srtFile) {
-        const both = await run(ffmpeg, buildArgs(a, true, audio, fps))
+    for (const attempt of a.musicFile ? [a, { ...a, musicFile: undefined }] : [a]) {
+      const audio = await planAudio(ffmpeg, attempt).catch(() => null)
+      if (!audio) continue
+      if (attempt.srtFile) {
+        const both = await run(ffmpeg, buildArgs(attempt, true, audio, fps))
         if (both.ok) return { subtitlesBurned: true, audioMixed: true }
-        rmSync(a.outFile, { force: true })
+        rmSync(attempt.outFile, { force: true })
       }
-      const soundOnly = await run(ffmpeg, buildArgs(a, false, audio, fps))
+      const soundOnly = await run(ffmpeg, buildArgs(attempt, false, audio, fps))
       if (soundOnly.ok) return { subtitlesBurned: false, audioMixed: true }
-      rmSync(a.outFile, { force: true })
+      rmSync(attempt.outFile, { force: true })
     }
   }
 
