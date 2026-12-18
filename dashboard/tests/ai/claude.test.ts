@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'vitest'
 import { generateScript, generateStrategy, ScriptParseError, type ClaudeClient } from '@/lib/ai/claude'
-import { buildScriptPrompt } from '@/lib/ai/prompts'
+import { buildScriptPrompt, MAX_NARRATION_WORDS } from '@/lib/ai/prompts'
 import { SCENE_COUNT } from '@/lib/pipeline/length'
 import type { StrategyInput, Topic } from '@/lib/ai/types'
 
@@ -92,6 +92,43 @@ describe('generateScript', () => {
     s.caption = '¿Qué cambió con los aranceles, señor Núñez?'
     const result = await generateScript(topic, 'es', input, { client: fakeClient(JSON.stringify(s)) })
     expect(result.caption).toBe('¿Qué cambió con los aranceles, señor Núñez?')
+  })
+})
+
+describe('narration length', () => {
+  const words = (n: number) => Array.from({ length: n }, (_, i) => `w${i}`).join(' ')
+  const withWords = (n: number) => ({ ...script(SCENE_COUNT), scenes: Array.from({ length: SCENE_COUNT }, (_, i) => ({ narration: words(i === 0 ? n : 5), visual: `Visual ${i}` })) })
+  const sequence = (answers: unknown[], seen: string[] = []): ClaudeClient => {
+    let call = 0
+    return { messages: { create: async (p) => { seen.push(p.messages[0].content); return { content: [{ type: 'text', text: JSON.stringify(answers[Math.min(call++, answers.length - 1)]) }] } } } }
+  }
+
+  test('English allows 12 words a scene and Spanish 10, because Spanish takes longer to say', () => {
+    expect(MAX_NARRATION_WORDS).toEqual({ en: 12, es: 10 })
+    expect(buildScriptPrompt(topic, 'en', input).user).toMatch(/at most 12 words/i)
+    expect(buildScriptPrompt(topic, 'es', input).user).toMatch(/at most 10 words/i)
+  })
+
+  test('a scene far over the limit is sent back once to be shortened', async () => {
+    const seen: string[] = []
+    const result = await generateScript(topic, 'es', input, { client: sequence([withWords(16), withWords(9)], seen) })
+    expect(seen).toHaveLength(2)
+    expect(seen[1]).toMatch(/scene 1/i)
+    expect(seen[1]).toMatch(/shorter/i)
+    expect(result.scenes[0].narration.split(' ')).toHaveLength(9)
+  })
+
+  test('a scene one or two words over is accepted without a second call', async () => {
+    const seen: string[] = []
+    await generateScript(topic, 'es', input, { client: sequence([withWords(12)], seen) })
+    expect(seen).toHaveLength(1)
+  })
+
+  test('if the second answer is still too long it is used anyway, never an error', async () => {
+    const seen: string[] = []
+    const result = await generateScript(topic, 'es', input, { client: sequence([withWords(16), withWords(15)], seen) })
+    expect(seen).toHaveLength(2)
+    expect(result.scenes[0].narration.split(' ')).toHaveLength(15)
   })
 })
 

@@ -4,6 +4,7 @@ import { requireUser } from '@/lib/supabase/server'
 import { adminClient } from '@/lib/supabase/admin'
 import { signedUrl } from '@/lib/storage/storage'
 import type { JobState } from '@/lib/jobs/runner'
+import { brandFiles } from '@/lib/media/brand'
 import { CampaignTabs } from '../CampaignTabs'
 import { AutoRefresh } from '../review/AutoRefresh'
 import { PictureEditor, type PictureTopic } from './PictureEditor'
@@ -30,6 +31,7 @@ export default async function PicturesPage({ params }: { params: Promise<{ id: s
   const title = (j: (typeof rows)[number]) => (j.topics as unknown as { title: string }).title
   const making = rows.filter((j) => j.status !== 'review' && j.step === 'picture')
 
+  const endCard = brandFiles().endCardFile !== undefined
   const topics: PictureTopic[] = await Promise.all(
     rows
       .filter((j) => j.status === 'review')
@@ -39,6 +41,7 @@ export default async function PicturesPage({ params }: { params: Promise<{ id: s
         return {
           topicId: j.topic_id,
           title: title(j),
+          endCard,
           scenes: await Promise.all(
             (state.pictures ?? []).map(async (p, i) => ({
               url: await signedUrl('videos', p.path, 3600),

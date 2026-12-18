@@ -8,6 +8,8 @@ import {
 import { areaField, errorText, labelText, okText, primaryButton, quietButton } from '@/app/ui'
 
 export type PictureTopic = {
+  /** An end card file is saved, so it is shown as the last card. */
+  endCard?: boolean
   topicId: string
   title: string
   scenes: { url: string; approved: boolean; hasEarlier: boolean; description: string; lines: { language: string; text: string }[] }[]
@@ -115,6 +117,16 @@ export function PictureEditor({ campaignId, topic }: { campaignId: string; topic
           <Scene key={`${i}-${scene.url}`} campaignId={campaignId} topicId={topic.topicId} index={i} scene={scene} busy={pending} run={run} />
         ))}
       </ul>
+
+      {topic.endCard && (
+        <div className="grid gap-5 border-b border-rule py-6 sm:grid-cols-[13rem_minmax(0,1fr)]">
+          <img src="/api/endtag" alt="The end card shown at the end of every video" className="aspect-[9/16] w-52 rounded-[3px] border border-rule object-cover" />
+          <div>
+            <p className="font-semibold">End card (always the same)</p>
+            <p className="mt-1 max-w-prose text-steel">After the last scene, every video closes with this card for 4 seconds. It is added automatically, so there is nothing to approve. To change it, replace the file endtag.png in the app.</p>
+          </div>
+        </div>
+      )}
 
       <div className="mt-8 space-y-4">
         {state?.error && <p role="alert" className={errorText}>{state.error}</p>}

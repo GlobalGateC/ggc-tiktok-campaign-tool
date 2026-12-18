@@ -4,6 +4,9 @@ import type { Language, Objective, StrategyInput, Topic } from './types'
 
 const LANGUAGE_NAME: Record<Language, string> = { en: 'English', es: 'Spanish' }
 
+/** Most words one scene may say. Spanish takes longer to say the same thing, so it gets fewer words; this keeps each line inside its 5 seconds. */
+export const MAX_NARRATION_WORDS: Record<Language, number> = { en: 12, es: 10 }
+
 const COMPANY =
   'Global Gate Consulting helps companies with international trade: tariffs, exporting to the United States, and finding international buyers and suppliers.'
 
@@ -99,7 +102,7 @@ export function buildScriptPrompt(
       'Reply as JSON: {"hook":"...","scenes":[{"narration":"...","visual":"..."}],"caption":"...","hashtags":["#..."]}',
       CALL_TO_ACTION[input.objective],
       'The call to action counts inside the scene length, so keep that last narration short and spoken.',
-      'narration: what is said in the scene (about 12 words). visual: what the viewer sees, described in English for an image generator.',
+      `narration: what is said in the scene, at most ${MAX_NARRATION_WORDS[language]} words, because it must be spoken in about ${SCENE_SECONDS} seconds. visual: what the viewer sees, described in English for an image generator.`,
       peopleInstruction(input.peopleMix),
       PLACES_AND_LIGHT,
       'The look is modern and fresh: bright contemporary offices and co-working spaces, clean architecture, modern city streets, daylight. Avoid dark, gritty, old or heavy-industrial settings such as factories and rusty warehouses. Cargo and ports are fine when they look clean, current and well lit.',

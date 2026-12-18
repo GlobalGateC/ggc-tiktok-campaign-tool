@@ -156,6 +156,24 @@ describe('joinClips with the banner and the end card', () => {
     expect(raw[0]).toBeLessThan(80)
   }, 90_000)
 
+  test('the end card stays on screen 4 seconds by default', async () => {
+    const out = path.join(DIR, 'endcard-default.mp4')
+    await joinClips({ clipFiles: [1, 2, 3].map(clipWithSound), narration: narration(), bannerFile: banner, endCardFile: endCard, outFile: out })
+    expect(durationOf(out)).toBeGreaterThan(9.8)
+    expect(durationOf(out)).toBeLessThan(10.3)
+  }, 120_000)
+
+  test('the clips\' sound fades out at the end of the last scene instead of stopping dead', async () => {
+    const out = path.join(DIR, 'fade.mp4')
+    await joinClips({ clipFiles: [1, 2, 3].map(clipWithSound), narration: narration(), bannerFile: banner, endCardFile: endCard, outFile: out })
+    const meanDb = (from: number, len: number) => {
+      const r = spawnSync(FF, ['-hide_banner', '-ss', String(from), '-t', String(len), '-i', out, '-vn', '-af', 'volumedetect', '-f', 'null', '-'], { encoding: 'utf8' })
+      return Number(/mean_volume: (-?[\d.]+) dB/.exec(r.stderr)?.[1] ?? -100)
+    }
+    // 1.7 to 1.9 s: only the clips' sound (between two voice lines). 5.8 to 5.98 s: the end of the last scene.
+    expect(meanDb(5.8, 0.18)).toBeLessThan(meanDb(1.7, 0.2) - 10)
+  }, 120_000)
+
   test('the end card is added after the last clip, with sound, banner and subtitles', async () => {
     const out = path.join(DIR, 'endcard.mp4')
     const r = await joinClips({

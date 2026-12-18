@@ -2,7 +2,7 @@ import { SCENE_COUNT } from '../pipeline/length'
 import Anthropic from '@anthropic-ai/sdk'
 import { z } from 'zod'
 import { getServerEnv } from '../env'
-import { buildScriptPrompt, buildStrategyPrompt } from './prompts'
+import { buildScriptPrompt, buildStrategyPrompt, MAX_NARRATION_WORDS } from './prompts'
 import type { Language, StrategyInput, Topic, VideoScript } from './types'
 
 export type ClaudeClient = {
@@ -80,6 +80,16 @@ export async function generateScript(
   input: StrategyInput,
   deps: ClaudeDeps = {},
 ): Promise<VideoScript> {
-  const result = await askJson(deps, buildScriptPrompt(topic, language, input), scriptSchema)
-  return { language, ...result }
+  const prompt = buildScriptPrompt(topic, language, input)
+  const first = await askJson(deps, prompt, scriptSchema)
+  const limit = MAX_NARRATION_WORDS[language]
+  const wordCount = (s: string) => s.trim().split(/\s+/).length
+  // One or two words over is fine. Further over, a line would run into the next scene, so ask once for a shorter version.
+  const tooLong = first.scenes.flatMap((s, i) => (wordCount(s.narration) > limit + 2 ? [`scene ${i + 1} has ${wordCount(s.narration)} words`] : []))
+  if (tooLong.length === 0) return { language, ...first }
+  const retry = {
+    system: prompt.system,
+    user: `${prompt.user}\n\nA first version was too long (${tooLong.join(', ')}). Write the whole script again with every narration shorter, at most ${limit} words each.`,
+  }
+  return { language, ...(await askJson(deps, retry, scriptSchema)) }
 }

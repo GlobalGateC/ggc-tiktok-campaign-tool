@@ -29,7 +29,10 @@ export type JoinArgs = {
 }
 
 /** Seconds the end card stays on screen unless told otherwise. */
-export const END_CARD_SECONDS = 3
+export const END_CARD_SECONDS = 4
+
+/** The clips' sound fades out over this long at the end of the last scene, so it does not stop dead at the end card. */
+const FADE_OUT_SECONDS = 1.5
 
 /** The clips' own sound (ambience and the energetic music) under the voice. 0.18 was too quiet to notice. */
 export const DEFAULT_BACKGROUND_VOLUME = 0.4
@@ -74,6 +77,8 @@ async function planAudio(ffmpeg: string, a: JoinArgs): Promise<AudioPlan> {
   const n = a.clipFiles.length
   const voices = a.narration!
   const endPad = a.endCardFile ? `,apad=pad_dur=${a.endCardSec ?? END_CARD_SECONDS}` : ''
+  const totalSec = clips.reduce((sum, c) => sum + c.durationSec, 0)
+  const fadeOut = `,afade=t=out:st=${Math.max(0, totalSec - FADE_OUT_SECONDS).toFixed(3)}:d=${FADE_OUT_SECONDS}`
   const parts: string[] = []
   clips.forEach((c, i) => {
     const d = c.durationSec.toFixed(3)
@@ -83,7 +88,7 @@ async function planAudio(ffmpeg: string, a: JoinArgs): Promise<AudioPlan> {
         : `anullsrc=r=44100:cl=stereo:d=${d}[ca${i}]`,
     )
   })
-  parts.push(`${clips.map((_, i) => `[ca${i}]`).join('')}concat=n=${n}:v=0:a=1,volume=${a.backgroundVolume ?? DEFAULT_BACKGROUND_VOLUME}${endPad}[bg]`)
+  parts.push(`${clips.map((_, i) => `[ca${i}]`).join('')}concat=n=${n}:v=0:a=1,volume=${a.backgroundVolume ?? DEFAULT_BACKGROUND_VOLUME}${fadeOut}${endPad}[bg]`)
   voices.forEach((v, j) => {
     const tempo = narrationTempo(wavDurationSec(new Uint8Array(readFileSync(v.file))), v.windowSec)
     const delayMs = Math.round(v.startSec * 1000) + 150
