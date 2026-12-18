@@ -1,7 +1,7 @@
 'use client'
 
 import { useState, useTransition } from 'react'
-import { approveVideo, editCaption, rejectVideo, retryTopic, type ReviewState } from './actions'
+import { approveVideo, editCaption, rejectVideo, remakeVoiceOver, retryTopic, type ReviewState } from './actions'
 import { areaField, errorText, primaryButton, quietButton, textField } from '@/app/ui'
 
 export type CardVideo = {
@@ -14,6 +14,8 @@ export type CardVideo = {
   hasSrt: boolean
   rejectReason: string | null
   failReason: string | null
+  /** The spoken lines, when the voice-over can be made again (null otherwise). */
+  voice: { lines: string[]; maxWords: number } | null
 }
 
 const STATUS_TEXT: Record<CardVideo['status'], { label: string; className: string }> = {
@@ -32,6 +34,8 @@ export function VideoCard({ video }: { video: CardVideo }) {
   const [rejecting, setRejecting] = useState(false)
   const [caption, setCaption] = useState(video.caption)
   const [reason, setReason] = useState('')
+  const [editingVoice, setEditingVoice] = useState(false)
+  const [lines, setLines] = useState(video.voice?.lines ?? [])
   const status = STATUS_TEXT[video.status]
 
   const run = (work: () => Promise<ReviewState>, after?: (r: ReviewState) => void) =>
@@ -79,6 +83,25 @@ export function VideoCard({ video }: { video: CardVideo }) {
           </div>
         )}
 
+        {editingVoice && video.voice && (
+          <div className="space-y-3">
+            <p className="max-w-prose text-sm text-steel">
+              Change the words that are spoken. The pictures and clips stay exactly as they are, so nothing is charged by the video service. About $0.02 for the new voice. Keep each line to {video.voice.maxWords} words or fewer so it fits its 5 seconds.
+            </p>
+            {lines.map((line, i) => {
+              const words = line.trim() ? line.trim().split(/\s+/).length : 0
+              return (
+                <div key={i}>
+                  <label htmlFor={`vo-${video.id}-${i}`} className="text-sm font-medium text-steel">
+                    Scene {i + 1} <span className={words > video.voice!.maxWords ? 'text-reject' : ''}>({words} / {video.voice!.maxWords} words)</span>
+                  </label>
+                  <input id={`vo-${video.id}-${i}`} value={line} onChange={(e) => setLines(lines.map((l, j) => (j === i ? e.target.value : l)))} className={textField} />
+                </div>
+              )
+            })}
+          </div>
+        )}
+
         {rejecting && (
           <div>
             <label htmlFor={`reason-${video.id}`} className="text-sm font-medium text-steel">What should change? (optional)</label>
@@ -90,7 +113,7 @@ export function VideoCard({ video }: { video: CardVideo }) {
         {message?.ok && <p role="status" className="text-stamp">{message.ok}</p>}
 
         <div className="flex flex-wrap items-center gap-3">
-          {video.videoUrl && (video.status === 'waiting' || video.status === 'rejected') && !editing && !rejecting && (
+          {video.videoUrl && (video.status === 'waiting' || video.status === 'rejected') && !editing && !rejecting && !editingVoice && (
             <button
               disabled={pending}
               className={primaryButton}
@@ -99,7 +122,7 @@ export function VideoCard({ video }: { video: CardVideo }) {
               Approve
             </button>
           )}
-          {(video.status === 'waiting' || video.status === 'approved') && !rejecting && !editing && (
+          {(video.status === 'waiting' || video.status === 'approved') && !rejecting && !editing && !editingVoice && (
             <button disabled={pending} className={quietButton} onClick={() => setRejecting(true)}>Reject</button>
           )}
           {rejecting && (
@@ -114,7 +137,7 @@ export function VideoCard({ video }: { video: CardVideo }) {
               <button className={quietButton} onClick={() => setRejecting(false)}>Cancel</button>
             </>
           )}
-          {video.caption && !rejecting && video.status !== 'working' && video.status !== 'failed' && (
+          {video.caption && !rejecting && !editingVoice && video.status !== 'working' && video.status !== 'failed' && (
             editing ? (
               <>
                 <button disabled={pending} className={primaryButton} onClick={() => run(() => editCaption(video.id, caption), (r) => r?.ok && setEditing(false))}>
@@ -124,6 +147,18 @@ export function VideoCard({ video }: { video: CardVideo }) {
               </>
             ) : (
               <button disabled={pending} className={quietButton} onClick={() => setEditing(true)}>Edit caption</button>
+            )
+          )}
+          {video.voice && !rejecting && !editing && video.status !== 'working' && (
+            editingVoice ? (
+              <>
+                <button disabled={pending} className={primaryButton} onClick={() => run(() => remakeVoiceOver(video.id, lines), (r) => r?.ok && setEditingVoice(false))}>
+                  Re-make the audio
+                </button>
+                <button className={quietButton} onClick={() => (setLines(video.voice!.lines), setEditingVoice(false))}>Cancel</button>
+              </>
+            ) : (
+              <button disabled={pending} className={quietButton} onClick={() => (setLines(video.voice!.lines), setEditingVoice(true))}>Edit voice-over</button>
             )
           )}
           {video.status === 'failed' && (

@@ -38,6 +38,8 @@ export type JobState = {
   /** Which pictures the client approved. All must be true before the clips start. */
   pictureApproved?: boolean[]
   clips?: ClipEntry[]
+  /** Set when only these languages are to be rendered again from the stored clips (a voice-over edit). Cleared when done. */
+  renderOnly?: Language[]
 }
 
 export type JobRow = { id: string; topic_id: string; step: JobStep; attempts: number; spent_usd: number; state: JobState }
@@ -132,6 +134,7 @@ export async function advanceOneJob(deps: RunnerDeps): Promise<RunResult> {
       outcome = r.done ? 'next' : 'waiting'
     } else {
       await renderStep(deps, job, ctx, guard, charge)
+      state = { ...job.state, renderOnly: undefined }
       outcome = 'next'
     }
 
@@ -266,7 +269,8 @@ async function renderStep(deps: RunnerDeps, job: JobRow, ctx: JobContext, guard:
       writeFileSync(file, await deps.store.get(c.path!))
       clipFiles.push(file)
     }
-    for (const language of ctx.languages) {
+    const languages = job.state.renderOnly ? ctx.languages.filter((l) => job.state.renderOnly!.includes(l)) : ctx.languages
+    for (const language of languages) {
       const script = scripts[language]
       if (!script) throw new StepError(`Missing ${language} script`)
       const scenes = script.scenes.slice(0, clipFiles.length)

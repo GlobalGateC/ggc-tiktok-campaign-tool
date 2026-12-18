@@ -7,6 +7,9 @@ import { CampaignTabs } from '../CampaignTabs'
 import { AutoRefresh } from './AutoRefresh'
 import { progressNote } from '@/lib/jobs/progress'
 import { VideoCard, type CardVideo } from './VideoCard'
+import { canRemakeVoice, voiceWordLimit } from '@/lib/videos/voiceEdit'
+import type { JobState } from '@/lib/jobs/runner'
+import type { Language, VideoScript } from '@/lib/ai/types'
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 const LANGUAGES = [['en', 'English'], ['es', 'Español']] as const
@@ -30,9 +33,13 @@ export default async function ReviewPage({ params, searchParams }: { params: Pro
   const languages = LANGUAGES.filter(([code]) => (c.languages as string[]).includes(code))
   const active = languages.find(([code]) => code === lang)?.[0] ?? languages[0][0]
 
-  const { data: rows } = await db.from('videos').select('id, language, status, caption, hashtags, file_path, srt_path, reject_reason, fail_reason, topics(title)').eq('campaign_id', id).neq('status', 'script').order('created_at').order('id')
+  const { data: rows } = await db.from('videos').select('id, topic_id, language, status, caption, hashtags, file_path, srt_path, reject_reason, fail_reason, script, topics(title)').eq('campaign_id', id).neq('status', 'script').order('created_at').order('id')
   const all = rows ?? []
   const counts = Object.fromEntries(COUNTS.map(([s]) => [s, all.filter((v) => v.language === active && v.status === s).length]))
+
+  // Topics whose clips are all stored: their voice-over can be made again without paying for any clip.
+  const { data: stateRows } = await db.from('jobs').select('topic_id, status, state, topics!inner(campaign_id)').eq('topics.campaign_id', id)
+  const remakable = new Set((stateRows ?? []).filter((j) => j.status === 'done' && canRemakeVoice((j.state ?? {}) as JobState)).map((j) => j.topic_id as string))
 
   const cards: CardVideo[] = await Promise.all(
     all
@@ -47,6 +54,10 @@ export default async function ReviewPage({ params, searchParams }: { params: Pro
         hasSrt: Boolean(v.srt_path),
         rejectReason: v.reject_reason,
         failReason: v.fail_reason,
+        voice:
+          remakable.has(v.topic_id) && (v.status === 'waiting' || v.status === 'approved' || v.status === 'rejected')
+            ? { lines: ((v.script as VideoScript | null)?.scenes ?? []).map((s) => s.narration), maxWords: voiceWordLimit(v.language as Language) }
+            : null,
       })),
   )
   const { data: jobRows } = await db.from('jobs').select('step, status, topics!inner(campaign_id)').eq('topics.campaign_id', id).in('status', ['queued', 'running'])

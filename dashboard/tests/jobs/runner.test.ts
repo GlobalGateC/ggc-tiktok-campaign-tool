@@ -199,6 +199,39 @@ describe('advanceOneJob', () => {
     expect(w.job.spent_usd).toBeCloseTo(N * 0.12 + N * 1.5 + 2 * 0.02, 5)
   })
 
+  test('a job marked to render again makes only that language from the stored clips, pays only for its voice, and clears the mark', async () => {
+    const spoken: string[] = []
+    const base = stubProviders({ imageUsd: 0.12, clipUsd: 1.5, speechUsd: 0.02 })
+    const joins: string[] = []
+    const w = world({
+      providers: { ...base, speech: (text, language) => (spoken.push(language), base.speech(text, language)) },
+      join: async (args) => {
+        joins.push(args.outFile)
+        const { writeFileSync } = await import('node:fs')
+        writeFileSync(args.outFile, 'fake mp4')
+        return { subtitlesBurned: true, audioMixed: true }
+      },
+    })
+    // A finished topic: pictures and clips exist. Then the reviewer edits the Spanish voice-over.
+    await drain(w)
+    const finished = structuredClone(w.job.state)
+    const spentBefore = w.job.spent_usd
+    w.videos.en = { status: 'waiting', file_path: 'keep-en.mp4' }
+    Object.assign(w.job, { step: 'render', status: 'queued', attempts: 0, state: { ...finished, renderOnly: ['es'] } })
+    spoken.length = 0
+    joins.length = 0
+    await drain(w)
+    expect(w.job.status).toBe('done')
+    expect(new Set(spoken)).toEqual(new Set(['es']))
+    expect(joins).toHaveLength(1)
+    expect(joins[0]).toMatch(/es/)
+    expect(w.videos.en.file_path).toBe('keep-en.mp4')
+    expect(w.videos.es.status).toBe('waiting')
+    expect(w.job.spent_usd - spentBefore).toBeCloseTo(0.02, 5)
+    expect(w.job.state.renderOnly).toBeUndefined()
+    expect(w.job.state.clips).toEqual(finished.clips)
+  })
+
   test('when the whole-script voice cannot be cut at its pauses, each scene is read on its own and paid for', async () => {
     const spoken: string[] = []
     const base = stubProviders({ imageUsd: 0.12, clipUsd: 1.5, speechUsd: 0.02 })
