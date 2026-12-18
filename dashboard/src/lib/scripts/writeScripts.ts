@@ -1,6 +1,7 @@
 import { adminClient } from '@/lib/supabase/admin'
 import { getServerEnv } from '@/lib/env'
 import { generateScript } from '@/lib/ai/claude'
+import { parsePeopleMix } from '@/lib/campaign/peopleMix'
 import { stubProviders } from '@/lib/ai/stub'
 import type { Language, Objective, StrategyInput, Topic, VideoScript } from '@/lib/ai/types'
 
@@ -16,6 +17,7 @@ export async function campaignInput(campaignId: string): Promise<StrategyInput |
     objective: c.objective as Objective,
     audience: c.audience,
     languages: c.languages as Language[],
+    peopleMix: parsePeopleMix(c.people_mix),
     brandGuide: typeof guide?.value === 'string' ? guide.value : '',
   }
 }

@@ -2,6 +2,7 @@
 
 import { useActionState } from 'react'
 import { createCampaign, type NewCampaignState } from './actions'
+import { DEFAULT_PEOPLE_MIX, PEOPLE_MIXES, PEOPLE_MIX_LABELS } from '@/lib/campaign/peopleMix'
 import { REGIONS, REGION_ORDER } from '@/lib/campaign/regions'
 import { areaField, errorText, labelText, primaryButton, textField } from '@/app/ui'
 
@@ -80,6 +81,15 @@ export function CampaignForm() {
         <label htmlFor="audience" className={labelText}>Who do you want to reach?</label>
         <textarea id="audience" name="audience" rows={4} defaultValue={v?.audience} className={areaField} placeholder="For example: owners of small import businesses in the US and Mexico who need help with customs rules." />
         <FieldError message={e.audience} />
+      </div>
+
+      <div>
+        <label htmlFor="peopleMix" className={labelText}>People in the videos</label>
+        <select id="peopleMix" name="peopleMix" defaultValue={v?.peopleMix || DEFAULT_PEOPLE_MIX} className={textField}>
+          {PEOPLE_MIXES.map((m) => <option key={m} value={m}>{PEOPLE_MIX_LABELS[m]}</option>)}
+        </select>
+        <p className="mt-2 text-sm text-steel">Each video has 6 scenes. This sets how many of them show people.</p>
+        <FieldError message={e.peopleMix} />
       </div>
 
       <fieldset>

@@ -1,3 +1,5 @@
+import type { PeopleMix } from '../campaign/peopleMix'
+
 export type Language = 'en' | 'es'
 
 export type Objective = 'awareness' | 'traffic' | 'leads' | 'consultations'
@@ -19,4 +21,6 @@ export type StrategyInput = {
   audience: string
   languages: Language[]
   brandGuide: string
+  /** How many scenes show people. Left out means balanced. */
+  peopleMix?: PeopleMix
 }

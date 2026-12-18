@@ -25,6 +25,12 @@ describe('campaignInput', () => {
     expect(campaignInput.safeParse({ ...valid, budgetUsd: 0 }).success).toBe(false)
     expect(campaignInput.safeParse({ ...valid, budgetUsd: -5 }).success).toBe(false)
   })
+  test('people in the videos defaults to balanced and accepts the four choices only', () => {
+    const r = campaignInput.safeParse(valid)
+    expect(r.success && r.data.peopleMix).toBe('balanced')
+    expect(campaignInput.safeParse({ ...valid, peopleMix: 'none' }).success).toBe(true)
+    expect(campaignInput.safeParse({ ...valid, peopleMix: 'everyone' }).success).toBe(false)
+  })
   test('rejects an unknown goal', () => {
     expect(campaignInput.safeParse({ ...valid, objective: 'fame' }).success).toBe(false)
   })

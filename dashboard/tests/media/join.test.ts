@@ -144,6 +144,18 @@ describe('joinClips with the banner and the end card', () => {
     expect(Math.abs(durationOf(withBanner) - durationOf(plain))).toBeLessThan(0.2)
   }, 90_000)
 
+  test('a banner wider than the video is shrunk to fit, so its right side is not cut off', async () => {
+    // 1080 wide: left half red, right half blue. Unscaled, the 720 video would show red only.
+    const wide = path.join(DIR, 'wide-banner.png')
+    execFileSync(FF, ['-hide_banner', '-loglevel', 'error', '-y', '-f', 'lavfi', '-i', 'color=c=red:s=540x96', '-f', 'lavfi', '-i', 'color=c=blue:s=540x96', '-filter_complex', '[0][1]hstack', '-frames:v', '1', wide])
+    const out = path.join(DIR, 'wide-banner.mp4')
+    await joinClips({ clipFiles: [clip(1), clip(2), clip(3)], bannerFile: wide, outFile: out })
+    // x=450 is blue only if the banner was shrunk (blue starts at 360 when scaled, 540 when not); y=1240 is inside the strip either way.
+    const raw = execFileSync(FF, ['-hide_banner', '-loglevel', 'error', '-ss', '1', '-i', out, '-frames:v', '1', '-vf', 'crop=2:2:450:1240', '-f', 'rawvideo', '-pix_fmt', 'rgb24', '-'])
+    expect(raw[2]).toBeGreaterThan(200) // blue
+    expect(raw[0]).toBeLessThan(80)
+  }, 90_000)
+
   test('the end card is added after the last clip, with sound, banner and subtitles', async () => {
     const out = path.join(DIR, 'endcard.mp4')
     const r = await joinClips({

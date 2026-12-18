@@ -104,6 +104,49 @@ describe('buildScriptPrompt', () => {
     expect(user).toMatch(/avoid dark, gritty/i)
   })
 
+  test('asks for a different kind of place in each scene, taken from a menu of logistics settings', () => {
+    const { user } = buildScriptPrompt(topic, 'en', input)
+    expect(user).toMatch(/different kind of place in every scene/i)
+    for (const place of ['container port', 'air cargo', 'rail yard', 'warehouse', 'customs gate', 'truck']) {
+      expect(user).toMatch(new RegExp(place, 'i'))
+    }
+  })
+
+  test('asks for one lighting for the whole video and never night', () => {
+    const { user } = buildScriptPrompt(topic, 'en', input)
+    expect(user).toMatch(/one lighting for the whole video/i)
+    expect(user).toMatch(/golden hour/i)
+    expect(user).toMatch(/bright daylight/i)
+    expect(user).toMatch(/never night/i)
+  })
+
+  test('the place menu and the lighting rule do not depend on the people choice', () => {
+    for (const peopleMix of ['none', 'some', 'balanced', 'mostly'] as const) {
+      const { user } = buildScriptPrompt(topic, 'en', { ...input, peopleMix })
+      expect(user).toMatch(/different kind of place in every scene/i)
+      expect(user).toMatch(/one lighting for the whole video/i)
+    }
+  })
+
+  test('with no people, no scene shows people, faces, hands or workers', () => {
+    const { user } = buildScriptPrompt(topic, 'en', { ...input, peopleMix: 'none' })
+    expect(user).toMatch(/no scene shows people/i)
+    expect(user).toMatch(/faces, hands or workers/i)
+    expect(user).not.toMatch(/scenes show people \(/i)
+  })
+
+  test('some people asks for 2 of 6 scenes with people and 4 without', () => {
+    const { user } = buildScriptPrompt(topic, 'en', { ...input, peopleMix: 'some' })
+    expect(user).toMatch(/exactly 2 scenes show people/i)
+    expect(user).toMatch(/exactly 4 scenes show no people/i)
+  })
+
+  test('mostly people asks for 4 of 6 scenes with people and 2 without', () => {
+    const { user } = buildScriptPrompt(topic, 'en', { ...input, peopleMix: 'mostly' })
+    expect(user).toMatch(/exactly 4 scenes show people/i)
+    expect(user).toMatch(/exactly 2 scenes show no people/i)
+  })
+
   test('the visual instruction asks for realistic cinematic scenes and rules out illustrations and blank backgrounds', () => {
     const { user } = buildScriptPrompt(topic, 'en', input)
     expect(user).toMatch(/realistic/i)

@@ -113,7 +113,9 @@ function buildArgs(a: JoinArgs, withSubtitles: boolean, audio?: AudioPlan, fps =
   const steps: string[] = [`${a.clipFiles.map((_, i) => `[${i}:v]`).join('')}concat=n=${n}:v=1:a=0[v0]`]
   let last = 'v0'
   if (bannerIdx >= 0) {
-    steps.push(`[${last}][${bannerIdx}:v]overlay=0:H-h[v1]`)
+    // Shrink the banner to the video's width (keeping its shape), so a wider file is not cut off at the right.
+    steps.push(`[${bannerIdx}:v]scale=720:-2[bn]`)
+    steps.push(`[${last}][bn]overlay=0:H-h[v1]`)
     last = 'v1'
   }
   if (withSubtitles) {

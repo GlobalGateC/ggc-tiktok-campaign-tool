@@ -5,12 +5,13 @@ import { requireUser } from '@/lib/supabase/server'
 import { adminClient } from '@/lib/supabase/admin'
 import { campaignInput } from '@/lib/campaign/schema'
 import { regionInputsFor } from '@/lib/campaign/regions'
+import { DEFAULT_PEOPLE_MIX } from '@/lib/campaign/peopleMix'
 import { suggestSplit } from '@/lib/campaign/budgetSplit'
 
 export type NewCampaignState = {
   error?: string
   fieldErrors?: Record<string, string>
-  values?: { name: string; type: string; budgetUsd: string; objective: string; audience: string; countries: string[]; languages: string[] }
+  values?: { name: string; type: string; budgetUsd: string; objective: string; audience: string; peopleMix: string; countries: string[]; languages: string[] }
 }
 
 export async function createCampaign(_: NewCampaignState | undefined, form: FormData): Promise<NewCampaignState> {
@@ -21,6 +22,7 @@ export async function createCampaign(_: NewCampaignState | undefined, form: Form
     budgetUsd: String(form.get('budgetUsd') ?? ''),
     objective: String(form.get('objective') ?? ''),
     audience: String(form.get('audience') ?? ''),
+    peopleMix: String(form.get('peopleMix') ?? DEFAULT_PEOPLE_MIX),
     countries: form.getAll('countries').map(String),
     languages: form.getAll('languages').map(String),
   }
@@ -43,6 +45,8 @@ export async function createCampaign(_: NewCampaignState | undefined, form: Form
       objective: c.objective,
       audience: c.audience,
       languages: c.languages,
+      // Only written when it differs from the default, so a campaign with the usual balance saves even before the database has the column.
+      ...(c.peopleMix === DEFAULT_PEOPLE_MIX ? {} : { people_mix: c.peopleMix }),
       budget_split: allocations,
       created_by: user.id,
     })

@@ -3,6 +3,7 @@ import { notFound } from 'next/navigation'
 
 import { requireUser } from '@/lib/supabase/server'
 import { adminClient } from '@/lib/supabase/admin'
+import { parsePeopleMix, PEOPLE_MIX_LABELS } from '@/lib/campaign/peopleMix'
 import { CampaignTabs } from '../CampaignTabs'
 import { GenerateButton, PickForm } from './Forms'
 
@@ -15,7 +16,7 @@ export default async function StrategyPage({ params }: { params: Promise<{ id: s
   const { id } = await params
   if (!UUID.test(id)) notFound()
   const db = adminClient()
-  const { data: c } = await db.from('campaigns').select('name').eq('id', id).maybeSingle()
+  const { data: c } = await db.from('campaigns').select('*').eq('id', id).maybeSingle()
   if (!c) notFound()
   const { data: topics } = await db.from('topics').select('id, title, angle, why_now, picked').eq('campaign_id', id).order('created_at')
   const open = (topics ?? []).filter((t) => !t.picked).map((t) => ({ id: t.id, title: t.title, angle: t.angle, whyNow: t.why_now }))
@@ -25,6 +26,7 @@ export default async function StrategyPage({ params }: { params: Promise<{ id: s
     <div className="max-w-4xl">
       <h1 className="font-display text-4xl font-bold">{c.name}</h1>
       <CampaignTabs id={id} active="/strategy" />
+      <p className="mt-4 text-steel">People in the videos: {PEOPLE_MIX_LABELS[parsePeopleMix(c.people_mix)]}</p>
 
       {picked.length > 0 && (
         <section aria-labelledby="made" className="mt-10">

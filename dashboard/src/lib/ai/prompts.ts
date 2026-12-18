@@ -1,4 +1,5 @@
 import { SCENE_COUNT, SCENE_SECONDS, VIDEO_SECONDS } from '../pipeline/length'
+import { DEFAULT_PEOPLE_MIX, peopleSceneCount, type PeopleMix } from '../campaign/peopleMix'
 import type { Language, Objective, StrategyInput, Topic } from './types'
 
 const LANGUAGE_NAME: Record<Language, string> = { en: 'English', es: 'Spanish' }
@@ -23,6 +24,37 @@ const CALL_TO_ACTION: Record<Objective, string> = {
   awareness:
     'The goal is awareness. The last scene narration must end by naming the company, Global Gate Consulting. Do not give any web address or email.',
 }
+
+const NO_PEOPLE_PLACES =
+  'a modern place, a city view, a container port or cargo, a document or laptop on a desk, a detail of an object'
+
+/** Which scenes show people, from the campaign's "People in the videos" setting. */
+function peopleInstruction(mix: PeopleMix = DEFAULT_PEOPLE_MIX): string {
+  const withPeople = peopleSceneCount(mix)
+  if (withPeople === 0) {
+    return `No scene shows people: no faces, hands or workers in any picture. Show ${NO_PEOPLE_PLACES}.`
+  }
+  const without = SCENE_COUNT - withPeople
+  const spread = withPeople === without ? 'Alternate them' : 'Spread them out so the same kind never comes twice in a row'
+  return `Balance the pictures: exactly ${withPeople} scenes show people (a professional, a team, a client) and exactly ${without} scenes show no people at all (${NO_PEOPLE_PLACES}). ${spread}, and start with whichever fits the hook best.`
+}
+
+/** Settings to choose from, so a video does not show the same kind of place six times. */
+const PLACE_MENU = [
+  'a container port with ship-to-shore cranes',
+  'an air cargo apron with a freighter being loaded',
+  'a rail yard with stacked container trains',
+  'a bright automated warehouse with high racking and conveyors',
+  'a customs gate with trucks queuing',
+  'a truck yard or distribution hub with trucks at loading docks',
+  'a modern office or co-working space',
+  'a modern city street',
+].join('; ')
+
+const PLACES_AND_LIGHT = [
+  `Use a different kind of place in every scene, so no two scenes look alike. Choose from: ${PLACE_MENU}. Pick the places that fit the topic.`,
+  'Use one lighting for the whole video, the same in every scene: either golden hour or bright daylight, whichever fits the topic. Never night, dusk or dark scenes.',
+].join('\n')
 
 function brief(input: StrategyInput): string {
   return [
@@ -68,7 +100,8 @@ export function buildScriptPrompt(
       CALL_TO_ACTION[input.objective],
       'The call to action counts inside the scene length, so keep that last narration short and spoken.',
       'narration: what is said in the scene (about 12 words). visual: what the viewer sees, described in English for an image generator.',
-      `Balance the pictures: exactly ${SCENE_COUNT / 2} scenes show people (a professional, a team, a client) and exactly ${SCENE_COUNT / 2} scenes show no people at all (a modern place, a city view, a container port or cargo, a document or laptop on a desk, a detail of an object). Alternate them, and start with whichever fits the hook best.`,
+      peopleInstruction(input.peopleMix),
+      PLACES_AND_LIGHT,
       'The look is modern and fresh: bright contemporary offices and co-working spaces, clean architecture, modern city streets, daylight. Avoid dark, gritty, old or heavy-industrial settings such as factories and rusty warehouses. Cargo and ports are fine when they look clean, current and well lit.',
       'Every visual is a realistic, cinematic photograph of a real place or real people, shot on a professional cinema camera with natural light. Never an illustration, drawing, cartoon, flat or vector graphic, and never a white background or blank space: the scene fills the whole frame. Brand colors may appear only as small details inside the scene. No text, logos or numbers in the picture.',
     ].join('\n'),
