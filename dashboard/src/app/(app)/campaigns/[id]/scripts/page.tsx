@@ -35,7 +35,7 @@ export default async function ScriptsPage({ params }: { params: Promise<{ id: st
       <CampaignTabs id={id} active="/scripts" />
 
       <p className="mt-8 max-w-prose text-steel">
-        Read each script, change the words if you want, then approve it. Only the pictures are made when you approve (about $0.70). The videos wait for your next approval, on the Pictures tab. Each language has its own script, so the Spanish can be checked and edited on its own.
+        Read each script, change the words or what the pictures show if you want, then approve it. Only the pictures are made when you approve (about $0.70). The videos wait for your next approval, on the Pictures tab. Each language has its own script, so the Spanish can be checked and edited on its own.
       </p>
 
       {drafts.length === 0 ? (

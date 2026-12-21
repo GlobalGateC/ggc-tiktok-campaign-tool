@@ -28,7 +28,9 @@ export async function approveTopic(campaignId: string, topicId: string, _: Scrip
     for (const row of rows) {
       const narrations = row.script.scenes.map((_, i) => String(form.get(`narration-${row.language}-${i}`) ?? ''))
       const caption = String(form.get(`caption-${row.language}`) ?? '')
-      edited.push({ id: row.id, script: applyScriptEdit(row.script, { narrations, caption }) })
+      // One description per scene, shared by every language: each scene has a single picture.
+      const visuals = row.script.scenes.map((_, i) => String(form.get(`visual-${i}`) ?? ''))
+      edited.push({ id: row.id, script: applyScriptEdit(row.script, { narrations, caption, visuals }) })
     }
   } catch (e) {
     if (e instanceof ScriptEditError) return { error: e.message }
