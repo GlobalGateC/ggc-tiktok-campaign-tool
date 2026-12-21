@@ -7,9 +7,10 @@ import { adminClient } from '@/lib/supabase/admin'
 import { getServerEnv } from '@/lib/env'
 import { generateStrategy } from '@/lib/ai/claude'
 import { stubTopics } from '@/lib/ai/stub'
-import type { Language, Objective } from '@/lib/ai/types'
+import type { Language, Objective, StrategyInput, VideoScript } from '@/lib/ai/types'
 import { planPicks } from '@/lib/jobs/plan'
 import { campaignInput, writeScripts } from '@/lib/scripts/writeScripts'
+import { CombineError, combineTopics, type TopicText } from '@/lib/scripts/combineTopics'
 import { canManageTeam } from '@/lib/auth/team'
 import { runDeleteCampaign } from '@/lib/jobs/deleteCampaign'
 import { liveDeleteDeps } from '@/lib/jobs/liveDelete'
@@ -90,6 +91,7 @@ export async function pickTopicsAction(campaignId: string, _: SplitState, form: 
   if (plan.jobs.length === 0) return { error: 'Those topics were already picked.' }
 
   const byId = new Map((topics ?? []).map((t) => [t.id, t]))
+  if (form.get('intent') === 'combine') return writeCombinedScript(campaignId, plan.jobs.map((j) => byId.get(j.topic_id)!), input)
   const results = await Promise.allSettled(
     plan.jobs.map(async ({ topic_id }) => {
       const t = byId.get(topic_id)!
@@ -109,6 +111,36 @@ export async function pickTopicsAction(campaignId: string, _: SplitState, form: 
   revalidatePath(`/campaigns/${campaignId}/strategy`)
   revalidatePath(`/campaigns/${campaignId}/scripts`)
   if (failedTitles.length > 0) return { error: `Scripts were written for ${written.length} topic${written.length === 1 ? '' : 's'}, but not for: ${failedTitles.join(', ')}. Open the Scripts tab, then pick the others again.` }
+  redirect(`/campaigns/${campaignId}/scripts`)
+}
+
+/** One script from several ideas. The ideas themselves stay in the list. */
+async function writeCombinedScript(campaignId: string, chosen: TopicText[], input: StrategyInput): Promise<SplitState> {
+  let topic: TopicText
+  try {
+    topic = combineTopics(chosen)
+  } catch (e) {
+    if (e instanceof CombineError) return { error: e.message }
+    throw e
+  }
+  let scripts: VideoScript[]
+  try {
+    scripts = await writeScripts({ title: topic.title, angle: topic.angle, whyNow: topic.why_now }, input)
+  } catch {
+    return { error: 'The AI could not write the script just now. Try again in a minute.' }
+  }
+
+  // Saved only once the script exists, so a failed attempt leaves nothing behind.
+  const db = adminClient()
+  const { data: saved } = await db.from('topics').insert({ campaign_id: campaignId, ...topic, picked: true }).select('id').single()
+  if (!saved) return { error: 'Could not save the script. Try again.' }
+  const { error } = await db.from('videos').insert(scripts.map((s) => ({ campaign_id: campaignId, topic_id: saved.id, language: s.language, status: 'script', script: s, caption: s.caption, hashtags: s.hashtags })))
+  if (error) {
+    await db.from('topics').delete().eq('id', saved.id)
+    return { error: 'Could not save the script. Try again.' }
+  }
+  revalidatePath(`/campaigns/${campaignId}/strategy`)
+  revalidatePath(`/campaigns/${campaignId}/scripts`)
   redirect(`/campaigns/${campaignId}/scripts`)
 }
 

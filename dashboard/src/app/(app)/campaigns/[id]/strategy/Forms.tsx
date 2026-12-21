@@ -3,6 +3,7 @@
 import { useActionState, useTransition, useState } from 'react'
 import { generateStrategyAction, pickTopicsAction, type SplitState } from '../actions'
 import { errorText, okText, primaryButton, quietButton } from '@/app/ui'
+import { MAX_COMBINED } from '@/lib/scripts/combineTopics'
 
 export function GenerateButton({ campaignId, label }: { campaignId: string; label: string }) {
   const [pending, start] = useTransition()
@@ -46,9 +47,15 @@ export function PickForm({ campaignId, topics }: { campaignId: string; topics: T
       <div className="mt-8 space-y-4">
         {state?.error && <p role="alert" className={errorText}>{state.error}</p>}
         {state?.ok && <p role="status" className={okText}>{state.ok}</p>}
-        <button disabled={pending || count === 0} className={primaryButton}>
-          {pending ? 'Writing the scripts…' : count === 0 ? 'Write scripts' : `Write ${count} script${count === 1 ? '' : 's'}`}
-        </button>
+        <div className="flex flex-wrap items-center gap-3">
+          <button disabled={pending || count === 0} className={primaryButton}>
+            {pending ? 'Writing the scripts…' : count === 0 ? 'Write scripts' : `Write ${count} script${count === 1 ? '' : 's'}`}
+          </button>
+          <button name="intent" value="combine" disabled={pending || count < 2 || count > MAX_COMBINED} className={quietButton}>
+            Combine into 1 script
+          </button>
+        </div>
+        <p className="text-sm text-steel">Combine joins 2 or {MAX_COMBINED} ideas into one 30 second video. Two works best.</p>
         <p className="text-sm text-steel">Next you read and approve each script on the Scripts tab. Writing scripts costs almost nothing. Pictures are made when you approve a script, and the videos only after you approve the pictures.</p>
       </div>
     </form>
