@@ -1,5 +1,6 @@
 'use client'
 
+import Link from 'next/link'
 import { useState, useTransition } from 'react'
 import { approveVideo, editCaption, rejectVideo, remakeVoiceOver, retryTopic, type ReviewState } from './actions'
 import { areaField, errorText, primaryButton, quietButton, textField } from '@/app/ui'
@@ -16,6 +17,8 @@ export type CardVideo = {
   failReason: string | null
   /** The spoken lines, when the voice-over can be made again (null otherwise). */
   voice: { lines: string[]; maxWords: number } | null
+  /** Set when nothing is being made because the pictures wait for the client: where to go. */
+  picturesHref: string | null
 }
 
 const STATUS_TEXT: Record<CardVideo['status'], { label: string; className: string }> = {
@@ -36,7 +39,7 @@ export function VideoCard({ video }: { video: CardVideo }) {
   const [reason, setReason] = useState('')
   const [editingVoice, setEditingVoice] = useState(false)
   const [lines, setLines] = useState(video.voice?.lines ?? [])
-  const status = STATUS_TEXT[video.status]
+  const status = video.picturesHref ? { label: 'Waiting for you on the Pictures tab', className: 'text-hold font-semibold' } : STATUS_TEXT[video.status]
 
   const run = (work: () => Promise<ReviewState>, after?: (r: ReviewState) => void) =>
     start(async () => {
@@ -52,7 +55,7 @@ export function VideoCard({ video }: { video: CardVideo }) {
           <video src={video.videoUrl} controls playsInline preload="metadata" className="aspect-[9/16] w-full rounded-[3px] bg-ink object-cover" />
         ) : (
           <div className="grid aspect-[9/16] w-full place-items-center rounded-[3px] border border-dashed border-rule text-center text-sm text-steel">
-            {video.status === 'working' ? 'Being made. This takes a few minutes.' : video.status === 'failed' ? 'No video' : 'The file was deleted after the campaign ended.'}
+            {video.picturesHref ? 'Not being made yet.' : video.status === 'working' ? 'Being made. This takes a few minutes.' : video.status === 'failed' ? 'No video' : 'The file was deleted after the campaign ended.'}
           </div>
         )}
         {(stamping > 0 || video.status === 'approved') && (
@@ -67,6 +70,13 @@ export function VideoCard({ video }: { video: CardVideo }) {
           <h3 className="font-display text-2xl font-bold">{video.title}</h3>
           <p className={status.className}>{status.label}</p>
         </div>
+
+        {video.picturesHref && (
+          <p className="max-w-prose">
+            The video is made only after you press Make the videos.{' '}
+            <Link href={video.picturesHref} className="underline underline-offset-4">Go to Pictures</Link>
+          </p>
+        )}
 
         {video.status === 'failed' && video.failReason && <p className={errorText}>{video.failReason}</p>}
         {video.status === 'rejected' && video.rejectReason && <p className="text-reject">Reason: {video.rejectReason}</p>}

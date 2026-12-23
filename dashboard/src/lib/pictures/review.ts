@@ -22,6 +22,10 @@ function checkIndex(state: JobState, index: number): Picture[] {
 
 const approvals = (state: JobState, count: number) => Array.from({ length: count }, (_, i) => state.pictureApproved?.[i] ?? false)
 
+/** A clip is made from one picture, so changing the picture means that clip has to be made again. */
+const clipsWithout = (state: JobState, index: number) =>
+  state.clips && { clips: state.clips.map((c, i) => (i === index ? { key: crypto.randomUUID(), status: 'pending' as const } : c)) }
+
 /** Puts a new picture in a scene. The old one goes to the history, and the scene must be approved again. */
 export function replacePicture(state: JobState, index: number, picture: Picture): JobState {
   const pictures = checkIndex(state, index)
@@ -29,7 +33,7 @@ export function replacePicture(state: JobState, index: number, picture: Picture)
   history[index].push(pictures[index])
   const approved = approvals(state, pictures.length)
   approved[index] = false
-  return { ...state, pictures: pictures.map((p, i) => (i === index ? picture : p)), pictureHistory: history, pictureApproved: approved }
+  return { ...state, pictures: pictures.map((p, i) => (i === index ? picture : p)), pictureHistory: history, pictureApproved: approved, ...clipsWithout(state, index) }
 }
 
 /** Goes back to the picture this scene had before. */
@@ -40,7 +44,7 @@ export function restorePicture(state: JobState, index: number): JobState {
   if (!previous) throw new PictureReviewError('There is no earlier picture for this scene.')
   const approved = approvals(state, pictures.length)
   approved[index] = false
-  return { ...state, pictures: pictures.map((p, i) => (i === index ? previous : p)), pictureHistory: history, pictureApproved: approved }
+  return { ...state, pictures: pictures.map((p, i) => (i === index ? previous : p)), pictureHistory: history, pictureApproved: approved, ...clipsWithout(state, index) }
 }
 
 export function setApproved(state: JobState, index: number, value: boolean): JobState {

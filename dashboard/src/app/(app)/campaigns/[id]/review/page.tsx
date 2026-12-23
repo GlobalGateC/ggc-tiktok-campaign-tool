@@ -35,11 +35,15 @@ export default async function ReviewPage({ params, searchParams }: { params: Pro
 
   const { data: rows } = await db.from('videos').select('id, topic_id, language, status, caption, hashtags, file_path, srt_path, reject_reason, fail_reason, script, topics(title)').eq('campaign_id', id).neq('status', 'script').order('created_at').order('id')
   const all = rows ?? []
-  const counts = Object.fromEntries(COUNTS.map(([s]) => [s, all.filter((v) => v.language === active && v.status === s).length]))
 
   // Topics whose clips are all stored: their voice-over can be made again without paying for any clip.
   const { data: stateRows } = await db.from('jobs').select('topic_id, status, state, topics!inner(campaign_id)').eq('topics.campaign_id', id)
   const remakable = new Set((stateRows ?? []).filter((j) => j.status === 'done' && canRemakeVoice((j.state ?? {}) as JobState)).map((j) => j.topic_id as string))
+
+  // Topics whose pictures wait for approval: their videos are marked "working" but nothing is being made.
+  const held = new Set((stateRows ?? []).filter((j) => j.status === 'review').map((j) => j.topic_id as string))
+  const onPictures = (v: (typeof all)[number]) => v.status === 'working' && held.has(v.topic_id)
+  const counts = Object.fromEntries(COUNTS.map(([s]) => [s, all.filter((v) => v.language === active && v.status === s && !onPictures(v)).length]))
 
   const cards: CardVideo[] = await Promise.all(
     all
@@ -58,10 +62,11 @@ export default async function ReviewPage({ params, searchParams }: { params: Pro
           remakable.has(v.topic_id) && (v.status === 'waiting' || v.status === 'approved' || v.status === 'rejected')
             ? { lines: ((v.script as VideoScript | null)?.scenes ?? []).map((s) => s.narration), maxWords: voiceWordLimit(v.language as Language) }
             : null,
+        picturesHref: onPictures(v) ? `/campaigns/${id}/pictures` : null,
       })),
   )
   const { data: jobRows } = await db.from('jobs').select('step, status, topics!inner(campaign_id)').eq('topics.campaign_id', id).in('status', ['queued', 'running'])
-  const { count: waitingPictures } = await db.from('jobs').select('id, topics!inner(campaign_id)', { count: 'exact', head: true }).eq('topics.campaign_id', id).eq('status', 'review')
+  const waitingPictures = held.size
   const steps = ['picture', 'clips', 'render']
   const activeJobs = jobRows ?? []
   const earliest = activeJobs.map((j) => j.step as string).sort((a, b) => steps.indexOf(a) - steps.indexOf(b))[0]
@@ -71,11 +76,11 @@ export default async function ReviewPage({ params, searchParams }: { params: Pro
     <div className="max-w-5xl">
       <h1 className="font-display text-4xl font-bold">{c.name}</h1>
       <CampaignTabs id={id} active="/review" />
-      <AutoRefresh active={all.some((v) => v.status === 'working')} />
+      <AutoRefresh active={all.some((v) => v.status === 'working' && !held.has(v.topic_id))} />
 
-      {(waitingPictures ?? 0) > 0 && (
+      {waitingPictures > 0 && (
         <p role="status" className="mt-8 max-w-prose border-l-4 border-hold pl-3">
-          {waitingPictures} topic{waitingPictures === 1 ? ' is' : 's are'} waiting for picture approval before the videos are made.{' '}
+          {waitingPictures} topic{waitingPictures === 1 ? ' is' : 's are'} waiting on the Pictures tab. Their videos are made only after you press Make the videos.{' '}
           <Link href={`/campaigns/${id}/pictures`} className="underline underline-offset-4">Go to Pictures</Link>
         </p>
       )}

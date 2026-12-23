@@ -100,7 +100,7 @@ export function readableReason(error: unknown): string {
   if (/credit balance|insufficient (credit|funds|balance)|not enough credit|out of credit|top up|payment required/i.test(text)) {
     return 'The AI service account is out of credit, so the video was not made. The account owner needs to top up the balance, then click Make again.'
   }
-  if (/moderation|nsfw|content/i.test(text)) return "The video service's content check rejected a scene. Try a different topic."
+  if (/moderation|nsfw|content/i.test(text)) return "The video service's content check rejected a picture. Click Make again, then change that picture on the Pictures tab."
   if (/timed out/i.test(text)) return 'The video took too long to make. Try again later.'
   return 'Something went wrong while making this video. Click Make again, or try a different topic.'
 }
@@ -214,17 +214,22 @@ async function clipsStep(
     const prepared = await Promise.all(pending.map(async ({ i }) => ({ i, p: await params(i) })))
     const prices = await Promise.all(prepared.map(({ p }) => providers.estimateClip(p)))
     guard(prices.reduce((a, b) => a + b, 0))
-    for (const [n, { i, p }] of prepared.entries()) {
-      let requestId: string
-      try {
-        requestId = (await providers.startClip(p)).requestId
-      } catch (error) {
-        if (!(error instanceof ClipError)) throw error
-        // One retry with a fresh picture link, in case the first one expired.
-        requestId = (await providers.startClip(await params(i))).requestId
+    try {
+      for (const [n, { i, p }] of prepared.entries()) {
+        let requestId: string
+        try {
+          requestId = (await providers.startClip(p)).requestId
+        } catch (error) {
+          if (!(error instanceof ClipError)) throw error
+          // One retry with a fresh picture link, in case the first one expired.
+          requestId = (await providers.startClip(await params(i))).requestId
+        }
+        clips[i] = { ...clips[i], status: 'started', requestId, usd: prices[n] }
+        charge(prices[n])
       }
-      clips[i] = { ...clips[i], status: 'started', requestId, usd: prices[n] }
-      charge(prices[n])
+    } catch (error) {
+      // Keep the clips already started: they are paid for, and the next try must not start them again.
+      throw new StepError(error instanceof Error ? error.message : String(error), state)
     }
     return { state, done: false }
   }

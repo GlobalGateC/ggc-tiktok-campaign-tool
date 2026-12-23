@@ -348,3 +348,24 @@ describe('advanceOneJob', () => {
     expect(urls[0].split('?')[0]).toBe(urls[1].split('?')[0])
   })
 })
+
+describe('a clip start that fails partway', () => {
+  test('keeps the clips already started, so they are not paid for twice', async () => {
+    const base = stubProviders({ imageUsd: 0.12, clipUsd: 1.5 })
+    let starts = 0
+    const w = world({
+      providers: {
+        ...base,
+        startClip: (p) => {
+          if (++starts > 2) throw new ClipError('Your credit balance is too low', 402, false)
+          return base.startClip(p)
+        },
+      },
+    })
+    await advanceOneJob(w.deps) // pictures
+    w.job.status = 'queued'
+    await advanceOneJob(w.deps) // clips: two start, the third is refused
+    expect(w.job.state.clips!.filter((c) => c.status === 'started')).toHaveLength(2)
+    expect(w.job.spent_usd).toBeCloseTo(N * 0.12 + 3, 5)
+  })
+})

@@ -101,3 +101,20 @@ describe('assertScene', () => {
     for (const bad of ['1', '0/../x', '../..', 1.5, -1, 3, NaN, Infinity, null, undefined]) expect(() => assertScene(state(), bad)).toThrow(PictureReviewError)
   })
 })
+
+describe('a changed picture and its clip', () => {
+  const made = (): JobState => ({
+    ...state(),
+    clips: [1, 2, 3].map((n) => ({ key: `k${n}`, status: 'done' as const, path: `c/${n}.mp4` })),
+  })
+  test('replacing a picture throws away only that scene\'s clip', () => {
+    const out = replacePicture(made(), 1, pic('b2'))
+    expect(out.clips![1].status).toBe('pending')
+    expect(out.clips![1].key).not.toBe('k2')
+    expect(out.clips![0]).toEqual(made().clips![0])
+  })
+  test('going back to an earlier picture does the same', () => {
+    const s = { ...replacePicture(state(), 0, pic('b1')), clips: made().clips }
+    expect(restorePicture(s, 0).clips![0].status).toBe('pending')
+  })
+})

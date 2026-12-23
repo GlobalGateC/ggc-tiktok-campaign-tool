@@ -4,7 +4,8 @@ import { revalidatePath } from 'next/cache'
 import { requireUser } from '@/lib/supabase/server'
 import { adminClient } from '@/lib/supabase/admin'
 import { afterEdit, canEditCaption, decide, type VideoStatus } from '@/lib/videos/access'
-import { canRemakeVoice, planRenderRetry, planVoiceRemake, validateVoiceEdit, VoiceEditError } from '@/lib/videos/voiceEdit'
+import { canRemakeVoice, planVoiceRemake, validateVoiceEdit, VoiceEditError } from '@/lib/videos/voiceEdit'
+import { planRetry } from '@/lib/jobs/retry'
 import type { JobState } from '@/lib/jobs/runner'
 import type { Language } from '@/lib/ai/types'
 
@@ -108,30 +109,30 @@ export async function remakeVoiceOver(id: string, narrations: string[]): Promise
   return { ok: 'The voice-over is being made again. This takes a minute or two.' }
 }
 
-/**
- * For a failed video: make it again. When the clips are all stored only the voice-over and the join are redone
- * (no video-service charge); otherwise everything starts from the beginning.
- */
+/** For a failed video: make it again, keeping every picture and clip already paid for. */
 export async function retryTopic(id: string): Promise<ReviewState> {
   await requireUser()
   const video = await load(id)
   if (!video) return { error: 'Video not found.' }
   if (video.status !== 'failed') return { error: 'Only failed videos can be made again.' }
   const db = adminClient()
-  const { data: job } = await db.from('jobs').select('state').eq('topic_id', video.topic_id).maybeSingle()
-  const state = (job?.state ?? {}) as JobState
+  const { data: job } = await db.from('jobs').select('state, error').eq('topic_id', video.topic_id).eq('status', 'failed').maybeSingle()
+  if (!job) return { error: 'This topic is already being made again.' }
+  const { data: failed } = await db.from('videos').select('language').eq('topic_id', video.topic_id).eq('status', 'failed')
+  const plan = planRetry({ state: (job.state ?? {}) as JobState, error: job.error }, (failed ?? []).map((v) => v.language as Language))
 
-  if (canRemakeVoice(state)) {
-    const { data: failed } = await db.from('videos').select('language').eq('topic_id', video.topic_id).eq('status', 'failed')
-    const languages = (failed ?? []).map((v) => v.language as Language)
-    const { error } = await db.from('jobs').update({ step: 'render', status: 'queued', attempts: 0, state: planRenderRetry(state, languages), error: null, updated_at: new Date().toISOString() }).eq('topic_id', video.topic_id)
-    if (error) return { error: 'Could not start again. Try again.' }
-  } else {
-    // Keep the approved scripts, so making it again does not throw away the client's edits.
-    const { error } = await db.from('jobs').update({ step: 'picture', status: 'queued', attempts: 0, state: state.scripts ? { scripts: state.scripts } : {}, error: null, updated_at: new Date().toISOString() }).eq('topic_id', video.topic_id)
-    if (error) return { error: 'Could not start again. Try again.' }
-  }
+  // Only a job that is still failed is restarted, so a second click cannot reset one that is running.
+  const { data: restarted, error } = await db
+    .from('jobs')
+    .update({ ...plan, attempts: 0, error: null, updated_at: new Date().toISOString() })
+    .eq('topic_id', video.topic_id)
+    .eq('status', 'failed')
+    .select('id')
+  if (error) return { error: 'Could not start again. Try again.' }
+  if (!restarted || restarted.length === 0) return { error: 'This topic is already being made again.' }
   await db.from('videos').update({ status: 'working', fail_reason: null, updated_at: new Date().toISOString() }).eq('topic_id', video.topic_id).eq('status', 'failed')
   revalidatePath(`/campaigns/${video.campaign_id}/review`)
+  revalidatePath(`/campaigns/${video.campaign_id}/pictures`)
+  if (plan.status === 'review') return { ok: 'Open the Pictures tab, change the picture that is not approved, then press Make the videos.' }
   return { ok: 'Started again.' }
 }
